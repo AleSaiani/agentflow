@@ -1,13 +1,39 @@
 # Cookbook
 
-Real scenarios, from a single command to a full multi-stage workflow.
+Use the examples as requests in either host. Claude Code examples show slash commands.
+In [Codex](codex.md), select the named skill or ask for it in plain language.
 
-**How to read these.** You **don't type the flags** — you describe the goal in plain language and
-Claude picks the right Agent Flow skill and runs it. Each scenario is laid out as:
+## From issues to a handoff
 
-- **You say** — what you actually type to Claude (natural language);
-- **Claude runs** — the command it translates that into (shown for transparency);
-- the **input** file(s) and the **result** you get.
+From the plugin checkout, preview the [sample backlog](../examples/backlog.json) locally.
+This command reads the snapshot without starting a run or writing a plan.
+
+```sh
+node skills/backlog/plan.mjs examples/backlog.json --max-tasks 3 --group-size 2
+```
+
+| IDs | Expected decision | Reason |
+|---|---|---|
+| P-10 | Done | The prerequisite is satisfied. |
+| P-11, P-12 | Propose one PR | Both point to double-counted CRLF in the same parser. Verify line counts and diagnostic locations separately. |
+| P-13 | Separate change | The API example has its own acceptance check. |
+| P-14 | Hold | Both parser issues must finish first. |
+
+The limit counts three issues across two groups. A proposed group creates no PR.
+For GitHub or Jira, ask the host to read an authorized scope and verify ownership, dependencies
+and current status using the [source instructions](../skills/backlog/sources.md).
+
+In a project with the relevant files, continue with these prompts as needed.
+
+1. **Plan** — “Use parallel to check whether the two groups can run under D:/Worktrees/demo.
+   Limit concurrency to two. Stop at the plan.” Defer P-13 if its example needs the parser fix.
+2. **Implement** — “Use develop bugfix for the parser group. Show a failing case per issue,
+   run the parser suite and stop before commit.” Keep the original batch and issue IDs.
+3. **Review** — “Use develop review on the combined diff. Check both acceptance criteria.
+   Do not edit or publish.” Report any missing joint checks.
+4. **Hand off** — “Use memory to hand off the existing run with evidence for P-11 and P-12
+   and the next check for P-14.” In the next session verify the files, branch and remaining
+   work. [Transfer the job](reference.md#session-ownership-and-waits) only if switching owners.
 
 Mental model in one line: **`enumerate` makes a list → `foreach` works each item → `reduce` digests
 the results**, with `group` to partition, `repeat`/`until`/`while` to loop, and `pipe`/`create-workflow`/`run-workflow`
@@ -258,7 +284,7 @@ state files, no locking, no double-processing (works with a `--folder` source to
 moves only its own files). `touch PAUSE` and every worker stops claiming at its next checkpoint and
 won't auto-resume; delete `PAUSE` and nudge each session to continue. `/agentflow:board` shows all shards.
 
-### 12d. A shared queue drained by many workers (dynamic, no locks)
+### 12d. A shared queue drained by many workers (dynamic)
 
 > "I don't want to pre-split — just let several terminals pull from one queue, and I'll keep adding
 > work to it." 
@@ -271,10 +297,12 @@ won't auto-resume; delete `PAUSE` and nudge each session to continue. `/agentflo
 ```
 
 Unlike `--shard` (a static, up-front split), a **queue** is pulled dynamically: each `claim` is an
-**atomic file rename**, so any number of workers drain the *same* queue with zero chance of grabbing
-the same item twice — no locks. Items can arrive over time (`add`), a `--stop-file` pauses every
+**atomic file rename**, so any number of workers drain the *same* queue with one winner per claim. Items can arrive over time (`add`), a `--stop-file` pauses every
 worker, and `queue reclaim <id> --older-than 600` returns a crashed worker's in-flight items to the
-pool. Use `--shard` when you have a fixed list to divide; use `queue` when work is shared or streaming.
+pool. Confirm that the old worker has stopped and check for side effects first. After reclaim,
+pass the latest `item.claim_token` as `--claim-token` to `complete` or `fail`. See the [queue reference](reference.md#queue--shared-work-queue-many-workers).
+
+Use `--shard` when you have a fixed list to divide; use `queue` when work is shared or streaming.
 
 ---
 
@@ -298,10 +326,10 @@ Record usage as you go with `budget-add` so the totals are real.
 
 ### 15. Resume a long run across turns (and after compaction)
 
-Nothing special to do: any run with `auto_continue` (default) is picked up by the Stop hook each turn
-until it's done or hits `max_auto_continues`. Because state is on disk, a long `foreach` or a deep
-`pipe` resumes correctly even after the conversation is compacted. Stuck items from an interrupted
-session: `… foreach reset <run-id> --in-progress-to-pending`, then send any message to resume.
+An enabled Stop hook can continue eligible work in its owning session up to the configured cap.
+Without it, inspect the run by ID and continue manually. For serial batches use `claim-serial`
+to recover the current item. For parallel batches check workers, worktrees and existing outputs
+before retrying anything. See [recovery](production.md#recover-an-interrupted-batch).
 
 ---
 

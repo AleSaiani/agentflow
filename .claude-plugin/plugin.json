@@ -2,8 +2,8 @@
   "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
   "name": "agentflow",
   "displayName": "Agent Flow",
-  "version": "1.0.0-beta.13",
-  "description": "Deterministic, composable agent workflows inside a single Claude Code session: describe a workflow in natural language and Agent Flow builds and runs it, durably across turns. Primitives: enumerate, foreach, group, reduce, loop, pipe.",
+  "version": "1.0.0-beta.21",
+  "description": "Composable workflow skills for Claude Code and Codex with persistent runs, deterministic iteration and session-aware continuation.",
   "author": {
     "name": "Alessandro Saiani",
     "email": "11213486+AleSaiani@users.noreply.github.com"

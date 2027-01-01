@@ -1,6 +1,7 @@
 # Getting started
 
-Agent Flow is a Claude Code plugin. This page takes you from install to a real run in a few minutes.
+Choose [Codex installation](codex.md) or the Claude Code commands below.
+Both hosts use the same skills and local engine.
 
 ## 1. Install
 
@@ -19,16 +20,14 @@ npm install && npm run build
 claude --plugin-dir .
 ```
 
-Requirements: **Node ≥ 22** and **git bash on `PATH`** (shell stages run under bash for POSIX
-semantics on every OS).
+Use **Node.js 22+** and Bash for shell stages (Git Bash on Windows). Ask the host for
+`agentflow:doctor` to check the bundle. Verify hook trust separately. Review the
+[transcript policy](concepts.md#the-stop-hook-is-the-continuity-engine) before enabling hooks.
 
 ## 2. See the engine work — no LLM, ~10 seconds
 
-You normally use the `/agentflow:*` skills and let Claude drive things. Under the hood those skills run an
-**engine CLI** (`node "$CLAUDE_PLUGIN_ROOT/dist/state/<cmd>.js" …`). Running it directly on a bundled
-demo is the fastest way to *see the state machine work* — and because this demo's stages are all
-bash/json/deterministic-group, `drive` takes it all the way to `done` with **no LLM calls at all**.
-It's the plumbing made visible; you won't type these commands in normal use.
+From a disposable checkout, try the [issue preview](cookbook.md#from-issues-to-a-handoff) or the demo below.
+The demo uses the bundled engine directly. Its stages need no model calls.
 
 ```shell
 node dist/state/pipe.js init demo --workflow examples/workflows/demo.json
@@ -56,9 +55,9 @@ executive digest. On the bundled corpus:
 /agentflow:audit --target examples/fake-repo
 ```
 
-Claude drives the pipe, dispatches review agents per file (cached, so re-runs are cheap), partitions
-the findings, and writes a markdown digest. `drive` stops at each genuine agent step and resumes
-itself across turns via the Stop hook — you can close and reopen the session and it picks up.
+The host drives the pipe and handles stages that require judgment. Preview a workflow with
+`run-workflow --dry-run` before execution. See [continuation](reference.md#session-ownership-and-waits)
+for the conditions under which an active host can request another turn.
 
 ## 4. Drive a run from a checklist
 
@@ -79,13 +78,16 @@ Each unchecked line becomes an item processed in parallel; `[x]` lines start don
 state is in `state.json` — the checklist is just a human-friendly source (and an optional write-back
 view).
 
-## 5. Inspect, resume, clean up
+## 5. Inspect before resuming
 
 ```shell
 node dist/inspect.js runs --json                 # every run across all primitives
 node dist/inspect.js budget <run-id>             # cost, aggregated across child runs
-node dist/state/foreach.js reset <run-id> --in-progress-to-pending   # unstick a run
+node dist/state/foreach.js list <run-id> --status in_progress
 ```
+
+Check live workers and saved results before any retry. See [recovery](production.md#recover-an-interrupted-batch)
+and [previewing cleanup](reference.md#controlling-runs).
 
 ## Next
 

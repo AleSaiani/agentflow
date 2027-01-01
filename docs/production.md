@@ -1,8 +1,8 @@
 # Running Agent Flow in production
 
-Agent Flow is built for unattended, long-running, real-money work. This page collects the knobs that
-make a workflow safe to leave running. (See [`workflows/release-gate`](../workflows/release-gate/WORKFLOW.md)
-for a template that wires most of them.)
+Start with a bounded trial in a disposable workspace. Inspect permissions, potential side
+effects and costs before enabling continuation. See the [release gate](../workflows/release-gate/WORKFLOW.md)
+for an example of approval and failure handling.
 
 ## Resilience — survive transient failures
 - **Retry**: a bash stage `- retries: N` re-runs on non-zero exit (N extra attempts) — for flaky
@@ -10,8 +10,20 @@ for a template that wires most of them.)
 - **Timeout**: `- timeout: <seconds>` bounds each attempt; a hung command is killed (exit 124).
 - **On failure**: a workflow-level `config: { on_failure: "<bash>" }` runs a cleanup/alert when the
   pipe fails, with `$PIPE_FAIL_REASON` + `$PIPE_RUN_ID` in the env.
-- **Resume**: every run is on disk; the Stop hook auto-continues across turns and survives compaction.
-  Unstick a run interrupted mid-flight with `foreach reset <id> --in-progress-to-pending`.
+- **External models** use a separate process timeout. Check the returned status even on a
+  successful CLI exit. See [step](reference.md#step--one-llmwork-unit-any-runtime).
+
+## Recover an interrupted batch
+
+1. Inspect the root job, its owner, limits, stop files and children. Pause the job if needed.
+   Pausing does not cancel workers already running.
+2. For serial work, inspect partial results and resume with `claim-serial`. For parallel work,
+   use `foreach list <id> --status in_progress` and check active workers and worktrees.
+3. Reconcile files, tests and external actions by issue before retrying. A bulk reset requeues
+   **all** in-progress items. Only consider it after confirming every claim is abandoned and safe
+   to repeat. A queue uses [reclaim tokens](reference.md#queue--shared-work-queue-many-workers).
+4. Continue in the owning session or [transfer the root job](reference.md#session-ownership-and-waits).
+   Recheck budgets and pending approvals.
 
 ## Cost control — never blow the budget
 - **Caps**: `--max-usd N` (also `--max-tokens`, `--max-agents`) on `foreach`/`pipe`/`queue` **pause** the
@@ -46,10 +58,36 @@ for a template that wires most of them.)
   the same reason.
 - `.agentflow/` (state, cache, chat snapshots) is gitignored — keep it that way.
 
+## Parallel development
+
+Ask for a plan, for example “Review these three tasks for parallel development. Use at most two
+agents and put worktrees under D:/Worktrees/atlas. Show me the plan first.” The
+[parallel skill](../skills/parallel/SKILL.md) uses the host's available tools. Its preferences are
+instructions for this request. No background service or global configuration is installed.
+
+| Proposed task | Boundary | Decision |
+|---|---|---|
+| Parser fix, issues P-11 and P-12 | `src/lines.ts` and parser tests | Keep both issues in one tree |
+| Parser API documentation, P-13 | Independent example and docs | Separate tree if no API change is needed |
+| Diagnostic fixtures, P-14 | Requires the new line numbers | Wait for the parser fix |
+
+The [sample backlog](../examples/backlog.json) supplies these IDs. A preview should explain the
+dependencies without starting a run or modifying Git. During authorized execution one coordinator
+owns the run state in the original checkout. For a durable wave, record the absolute tree path,
+base commit, branch and scope for each group in its `foreach` item. After an interruption inspect
+the outstanding items and Git state together. Keep the existing work even if its agent has stopped.
+
+Check tracked and untracked paths, generated files and shared services. A clean merge of two
+commits can still fail tests. Run combined checks in an authorized isolated checkout or explicitly
+report that verification is pending. No automatic merge or cleanup is performed.
+
 ## Concurrency — scale without corruption
 - **Static split**: `foreach --shard k/N` with distinct run-ids → N terminals, disjoint items, no locks.
 - **Dynamic shared queue**: `/agentflow:queue` — many workers drain one queue via atomic-rename claim
-  (no double-processing); `reclaim --older-than <sec>` recovers a dead worker's in-flight items.
+  and short per-item guards. `reclaim --older-than <sec>` recovers stale claims. A recovered worker
+  can still have produced side effects, so check the work before retrying. An abrupt exit during
+  a file transition can leave a `claimed/*.lock` directory. Check for active writers before
+  manually removing a confirmed orphan.
 - **Coordination**: `/agentflow:mailbox` for directed messages between separate instances.
 - Single-writer + atomic writes mean a given run is only ever driven by one orchestrator; use shard or
   queue (not the same run-id from two drivers) for parallelism.

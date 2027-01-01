@@ -30,8 +30,7 @@ never silently drop a check (missing verdicts are backfilled as `not_observable`
 
 The 17 `llm` checks are the only judged ones, so they are the only place a second model can add
 anything. With `dual` (default `auto`) an **independent model** re-judges them and agrees or disputes
-each verdict. It runs sessionlessly through `step --runtime codex-cli`, so it is genuinely a different
-model — not the same one grading itself.
+each verdict. The selected CLI runs in a separate session. Selecting Claude may use the same model as the first assessment.
 
 ```
 /agentflow:run-workflow workflows/gdpr-domain/WORKFLOW.md --param domain=example.com --param dual=none
@@ -39,9 +38,9 @@ model — not the same one grading itself.
 
 | `dual` | behaviour |
 |---|---|
-| `auto` *(default)* | run it if `codex` is installed, otherwise skip silently |
+| `auto` *(default)* | run Codex if `codex login status` succeeds, otherwise skip |
 | `none` | skip entirely — the report is **bit-for-bit** what it was before this feature |
-| `codex-cli` / `claude-cli` | force a specific second model |
+| `codex-cli` / `claude-cli` | force a specific CLI |
 
 Each check carries a `confidence_mode`:
 

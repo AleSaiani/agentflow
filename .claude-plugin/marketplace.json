@@ -10,7 +10,7 @@
     {
       "name": "agentflow",
       "source": "./",
-      "description": "Deterministic, composable agent workflows inside a single Claude Code session: describe a workflow in natural language and Agent Flow builds and runs it, durably across turns. Primitives: enumerate, foreach, group, reduce, loop, pipe.",
+      "description": "Composable workflow skills for Claude Code and Codex with persistent runs, deterministic iteration and session-aware continuation.",
       "license": "Apache-2.0",
       "homepage": "https://github.com/AleSaiani/agentflow",
       "keywords": [

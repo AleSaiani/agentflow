@@ -1,24 +1,14 @@
 ---
 name: runs
-description: |
-  Observe and CONTROL the engine's in-flight jobs: list every top-level run in the order the Stop hook
-  will advance them (the queue), pause/resume a single job, pause/resume the WHOLE engine, delete a run,
-  set a job's priority, and garbage-collect finished runs so `.agentflow/` doesn't grow forever.
-
-  USE this skill when the user wants to ACT on runs (not just look):
-  - "pause everything", "stop the engine", "freeze the runs", "resume" → global pause/resume;
-  - "pause/stop this run", "hold <id>", "resume <id>" → single-job pause/resume;
-  - "which run goes first", "what's the queue/order", "bump <id> up" → ordering / priority;
-  - "delete this run", "remove <id>", "clean up old/finished runs", "the runs folder is huge" → rm / clean.
-
-  DON'T use this for a read-only overview with suggestions (→ /agentflow:board) or to inspect one run in
-  depth (→ /agentflow:inspect show|tree <id>). `runs` is the *control panel*; board/inspect are read-only.
+description: Resume interrupted Agent Flow work, pause or transfer a job, change priority or clean up completed runs. Use board for a read-only overview.
 allowed-tools: Bash, Read
 argument-hint: '[list|stop|resume|pause|rm|clean|priority] [<run-id>] [flags]'
 disable-model-invocation: false
 ---
 
 # /agentflow:runs — the run control panel
+
+> Follow [host instructions](../HOSTS.md) once per session.
 
 A **job** is a run launched directly (a workflow/`pipe`, a `do`, or a standalone primitive). A `pipe`'s
 sub-runs (its stages) belong to their parent and are managed with it — `runs` lists and controls jobs,
@@ -36,9 +26,10 @@ node "${CLAUDE_PLUGIN_ROOT}/dist/runs.js" list --all       # include finished/fa
 node "${CLAUDE_PLUGIN_ROOT}/dist/runs.js" list --json      # machine-readable
 ```
 
-The `POS` column is the scheduling order the Stop hook follows each turn: **higher priority first, then
-oldest job first (FIFO)**. One run-step advances per turn; the oldest job runs to completion before the
-next one starts (round-robin fairness is intentionally not implemented yet).
+The `POS` column orders jobs by priority, then age. The Stop hook can skip a job
+because of ownership, pauses or limits. For a natural-language request to continue, identify
+the matching root job, inspect its current child and resume the existing task. Never map
+"continue" to a bare `runs resume` unless the user specifically wants global continuation.
 
 ## Two independent pause levels
 
@@ -51,8 +42,12 @@ next one starts (round-robin fairness is intentionally not implemented yet).
 node "${CLAUDE_PLUGIN_ROOT}/dist/runs.js" pause            # freeze everything
 node "${CLAUDE_PLUGIN_ROOT}/dist/runs.js" resume           # unfreeze (no id == global)
 node "${CLAUDE_PLUGIN_ROOT}/dist/runs.js" stop  my-run     # pause just this job
-node "${CLAUDE_PLUGIN_ROOT}/dist/runs.js" resume my-run    # resume just this job
+node "${CLAUDE_PLUGIN_ROOT}/dist/runs.js" resume my-run    # resume without changing ownership
+node "${CLAUDE_PLUGIN_ROOT}/dist/runs.js" resume my-run --here  # transfer to this session
 ```
+
+Use `--here` only for an explicitly requested takeover of a root job after its old driver stops.
+Read the [handoff](../memory/SKILL.md) first. A global pause continues to apply.
 
 Pausing is **non-destructive** — state is preserved; the run resumes exactly where it left off. Prefer
 `stop`/`pause` over `rm` whenever the user just wants something to *stop happening*.

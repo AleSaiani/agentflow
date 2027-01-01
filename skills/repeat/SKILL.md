@@ -1,18 +1,14 @@
 ---
 name: repeat
 user-invocable: false
-description: |
-  Run a stage a FIXED number of times — a bounded count loop (`for i in 1..N`). One iteration per turn; the Stop hook resumes the next across turns. For a loop with a semantic stop condition, use `/agentflow:until` (do…until) or `/agentflow:while` (while…do) instead.
-
-  USE when the user says "do X N times", "run the suite 5 times", "retry 3 times", "regenerate twice".
+description: Run a stage a fixed number of times. Use until or while for a condition instead of a count.
 allowed-tools: Bash, Read, Agent
 argument-hint: --times N --stage "<bash command>"
 ---
 
 # /agentflow:repeat — fixed-count loop
 
-> **Make it visible:** the moment you start, say so in one line (skill + run-id) so it's clear an Agent Flow
-> run is happening; `/agentflow:board` then lists every run on disk — the audit trail.
+> Follow [host instructions](../HOSTS.md) once per session.
 
 Engine: `iterate` (runs show as `cmd: iterate` in `/agentflow:inspect`). A repeat is an iterate with a
 never-satisfied predicate, so it terminates only at `--times`.
@@ -33,7 +29,7 @@ node "${CLAUDE_PLUGIN_ROOT}/dist/state/iterate.js" init <run-id> \
 node "${CLAUDE_PLUGIN_ROOT}/dist/state/iterate.js" run-iteration <run-id>
 ```
 
-Inspect the JSON: `action: "continue"` → end the turn (the Stop hook fires again next turn);
+Inspect the JSON: `action: "continue"` → follow the [host continuation rules](../HOSTS.md).
 `action: "stop"` with `reason: "max_iterations"` → the N runs are done, surface the result. Each
 iteration's stdout is captured; `ITER_INDEX` (0-based) and `ITER_PREV_OUTPUT_PATH` are in the env.
 Stop early any time with `iterate.js kill <run-id>`.

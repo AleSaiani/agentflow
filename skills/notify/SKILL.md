@@ -1,18 +1,14 @@
 ---
 name: notify
 user-invocable: false
-description: |
-  Send a notification — a webhook POST (Slack/Discord-compatible) and/or a best-effort OS desktop
-  notification — so the user is pinged when a long-running flow finishes or hits a milestone, even if
-  they've stepped away from the terminal. Zero-dep; never fails the run.
-
-  USE when the user asks to "notify me / ping me / let me know when this is done", or when wiring a
-  completion ping into a long `/agentflow:run-workflow`, `/agentflow:foreach`, or `/agentflow:audit`.
+description: Send an authorized desktop or webhook notification for a milestone or completed run. Use mailbox for local messages between workers.
 allowed-tools: Bash
 argument-hint: --message "<text>" [--title "<title>"] [--webhook <url>] [--no-desktop]
 ---
 
 # /agentflow:notify
+
+> Follow [host instructions](../HOSTS.md) once per session.
 
 > **Make it visible:** say in one line that you're sending a notification.
 

@@ -1,21 +1,18 @@
 /**
- * State manager for /queue — a lock-free shared work queue that MANY worker instances can drain
- * concurrently and safely, without locks.
+ * State manager for /queue — a shared work queue that many worker instances can drain concurrently.
  *
  * The trick: each item is a file under the run dir, and a worker claims it with an **atomic rename**
  * (`pending/<id> → claimed/<id>`). On a filesystem, rename is atomic, so if two workers race for the
- * same file exactly one wins and the other gets ENOENT (and simply tries the next item). No locks, no
- * shared-state contention — the opposite of foreach's single-writer `state.json` (use foreach for a
- * single orchestrator; use queue to fan ONE queue across N terminals/processes).
+ * same file exactly one wins. Only transitions of the same item need serialization against reclaim.
  *
  * Layout: `.agentflow/queue/<id>/{state.json, pending/, claimed/, done/, failed/}`. Items move between
  * the dirs; `state.json` only holds config. Supports dynamic `add`, `--stop-file`/budget pause, and a
  * `reclaim` sweep that returns a dead worker's stale claims to `pending/`.
  */
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
@@ -177,6 +174,24 @@ function cmdAdd(args: string[]): void {
   print({ run_id: runId, added });
 }
 
+// Keep token checks and moves indivisible relative to reclaim. Never hold a guard during worker
+// execution. Callers must not use die() inside the callback: process.exit bypasses finally.
+function transition(file: string, change: () => void): boolean {
+  const guard = file + ".lock";
+  try {
+    mkdirSync(guard);
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "EEXIST") return false;
+    throw error;
+  }
+  try {
+    change();
+    return true;
+  } finally {
+    rmdirSync(guard);
+  }
+}
+
 /** Atomically claim the next pending item (rename pending→claimed). Returns {item:null} when empty/paused. */
 function cmdClaim(args: string[]): void {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, strict: true, options: { worker: { type: "string" } } });
@@ -191,16 +206,18 @@ function cmdClaim(args: string[]): void {
   for (const fname of readdirSync(pendingDir).filter((f) => f.endsWith(".json")).sort()) {
     const from = join(pendingDir, fname);
     const to = join(claimedDir, fname);
-    try {
-      renameSync(from, to); // ATOMIC: only one racing worker wins; the loser throws ENOENT below
-    } catch {
-      continue; // another worker grabbed it first — try the next
-    }
-    const item = JSON.parse(readFileSync(to, "utf8"));
-    item["claimed_by"] = worker;
-    item["claimed_at"] = now();
-    item["attempts"] = (item["attempts"] ?? 0) + 1;
-    writeFileSync(to, JSON.stringify(item, null, 2), "utf8");
+    let item: StateDict | undefined;
+    transition(to, () => {
+      if (!existsSync(from)) return;
+      renameSync(from, to);
+      item = JSON.parse(readFileSync(to, "utf8")) as StateDict;
+      item["claimed_by"] = worker;
+      item["claimed_at"] = now();
+      item["attempts"] = (item["attempts"] ?? 0) + 1;
+      if (item["reclaimed"]) item["claim_token"] = randomUUID();
+      saveAtomic(to, item);
+    });
+    if (!item) continue;
     if (state["status"] === "pending") {
       state["status"] = "in_progress";
       save(runId, state);
@@ -210,31 +227,41 @@ function cmdClaim(args: string[]): void {
   return print({ item: null });
 }
 
-function moveClaimed(runId: string, itemId: string, dest: "done" | "failed" | "pending", patch: Record<string, unknown>): StateDict {
+function moveClaimed(runId: string, itemId: string, token: string | undefined, dest: "done" | "failed" | "pending", patch: Record<string, unknown>): void {
   const fname = sanitize(itemId);
   const from = join(sub(runId, "claimed"), fname);
-  if (!existsSync(from)) die(`error: item '${itemId}' is not claimed (no ${fname} in claimed/)`);
-  const item = JSON.parse(readFileSync(from, "utf8"));
-  Object.assign(item, patch);
-  const to = join(sub(runId, dest), fname);
-  writeFileSync(from, JSON.stringify(item, null, 2), "utf8");
-  renameSync(from, to);
-  return item;
+  let error: string | undefined;
+  const acquired = transition(from, () => {
+    if (!existsSync(from)) {
+      error = `item '${itemId}' is not claimed`;
+      return;
+    }
+    const item: StateDict = JSON.parse(readFileSync(from, "utf8"));
+    if (item["claim_token"] !== token || (item["reclaimed"] && !token)) {
+      error = `missing or stale --claim-token for '${itemId}'`;
+      return;
+    }
+    delete item["claim_token"];
+    saveAtomic(from, Object.assign(item, patch));
+    renameSync(from, join(sub(runId, dest), fname));
+  });
+  if (!acquired) die(`error: item '${itemId}' is busy, retry this transition`);
+  if (error) die(`error: ${error}`);
 }
 
 function cmdComplete(args: string[]): void {
-  const { values, positionals } = parseArgs({ args, allowPositionals: true, strict: true, options: { result: { type: "string", default: "" } } });
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, strict: true, options: { result: { type: "string", default: "" }, "claim-token": { type: "string" } } });
   const [runId, itemId] = positionals;
   if (!runId || !itemId) die("error: complete requires run_id and item_id");
   const state = load(runId);
-  moveClaimed(runId, itemId, "done", { result: values["result"] ? JSON.parse(values["result"] as string) : null, completed_at: now(), error: null });
+  moveClaimed(runId, itemId, values["claim-token"], "done", { result: values["result"] ? JSON.parse(values["result"] as string) : null, completed_at: now(), error: null });
   finalizeIfDrained(runId, state);
   save(runId, state);
   print({ id: itemId, status: "done", remaining: countDir(runId, "pending") + countDir(runId, "claimed") });
 }
 
 function cmdFail(args: string[]): void {
-  const { values, positionals } = parseArgs({ args, allowPositionals: true, strict: true, options: { error: { type: "string", default: "" }, retry: { type: "boolean", default: false } } });
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, strict: true, options: { error: { type: "string", default: "" }, retry: { type: "boolean", default: false }, "claim-token": { type: "string" } } });
   const [runId, itemId] = positionals;
   if (!runId || !itemId) die("error: fail requires run_id and item_id");
   const state = load(runId);
@@ -242,7 +269,7 @@ function cmdFail(args: string[]): void {
   const cur = JSON.parse(readFileSync(join(sub(runId, "claimed"), fname), "utf8"));
   const maxRetries = state["config"]["max_retries"] ?? 1;
   const retry = values["retry"] && (cur["attempts"] ?? 1) <= maxRetries;
-  moveClaimed(runId, itemId, retry ? "pending" : "failed", { error: values["error"], ...(retry ? { claimed_by: null, claimed_at: null } : { completed_at: now() }) });
+  moveClaimed(runId, itemId, values["claim-token"], retry ? "pending" : "failed", { error: values["error"], ...(retry ? { claimed_by: null, claimed_at: null } : { completed_at: now() }) });
   finalizeIfDrained(runId, state);
   save(runId, state);
   print({ id: itemId, status: retry ? "pending" : "failed", retried: retry });
@@ -253,18 +280,26 @@ function cmdReclaim(args: string[]): void {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, strict: true, options: { "older-than": { type: "string", default: "900" } } });
   const runId = positionals[0];
   if (!runId) die("error: reclaim requires a run_id");
-  const olderThan = parseInt(values["older-than"] as string, 10) * 1000;
+  const olderThan = Number(values["older-than"]) * 1000;
+  if (!values["older-than"]?.trim() || !Number.isSafeInteger(olderThan) || olderThan < 0)
+    die("error: --older-than requires a nonnegative number of seconds");
   const claimedDir = sub(runId, "claimed");
   let reclaimed = 0;
   for (const fname of existsSync(claimedDir) ? readdirSync(claimedDir).filter((f) => f.endsWith(".json")) : []) {
     const full = join(claimedDir, fname);
-    if (Date.now() - statSync(full).mtimeMs < olderThan) continue;
-    const item = JSON.parse(readFileSync(full, "utf8"));
-    item["claimed_by"] = null;
-    item["claimed_at"] = null;
-    writeFileSync(full, JSON.stringify(item, null, 2), "utf8");
-    renameSync(full, join(sub(runId, "pending"), fname));
-    reclaimed++;
+    const stat = statSync(full, { throwIfNoEntry: false });
+    if (!stat || Date.now() - stat.mtimeMs < olderThan) continue;
+    transition(full, () => {
+      if (!existsSync(full) || Date.now() - statSync(full).mtimeMs < olderThan) return;
+      const item: StateDict = JSON.parse(readFileSync(full, "utf8"));
+      item["claimed_by"] = null;
+      item["claimed_at"] = null;
+      item["reclaimed"] = true;
+      delete item["claim_token"];
+      saveAtomic(full, item);
+      renameSync(full, join(sub(runId, "pending"), fname));
+      reclaimed++;
+    });
   }
   print({ run_id: runId, reclaimed });
 }
@@ -313,7 +348,8 @@ function resumeMsg(runId: string, work: ResidualWork): string {
   const [pending, claimed] = work as [number, number];
   return (
     `/agentflow:queue run '${runId}' still has work: ${pending} pending, ${claimed} claimed. Resume the ` +
-    `drain loop: \`claim ${runId}\` the next item, process it, then \`complete ${runId} <id>\` (or \`fail … --retry\`); ` +
+    `drain loop: \`claim ${runId}\` the next item, process it, then \`complete ${runId} <id>\` (or \`fail … --retry\`). ` +
+    `Pass --claim-token from that claim if present. ` +
     `repeat until claim returns {item:null}. If items are stuck claimed from a dead worker, run ` +
     `\`reclaim ${runId} --older-than <sec>\` first.`
   );

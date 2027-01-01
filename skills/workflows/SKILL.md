@@ -1,19 +1,14 @@
 ---
 name: workflows
-description: |
-  List the reusable workflows authored in this workspace — every `workflows/<name>/` folder, with its
-  format (WORKFLOW.md / workflow.json), stage count, declared params, and description (read from either
-  format). The "what workflows do I have to run" catalog. Read-only, never mutates state.
-
-  USE when the user asks "what workflows do I have", "list my workflows", "which flows can I run",
-  "show available workflows", or before running one and they don't remember the name/params. To run one
-  use `/agentflow:run-workflow <path>`; to author a new one use `/agentflow:create-workflow`.
+description: List local and bundled Agent Flow workflow definitions with their paths and parameters. Use history for past executions.
 allowed-tools: Bash, Read
 argument-hint: [--json]
 disable-model-invocation: false
 ---
 
 # /agentflow:workflows
+
+> Follow [host instructions](../HOSTS.md) once per session.
 
 > **Make it visible:** this is read-only; just run it and surface the list.
 

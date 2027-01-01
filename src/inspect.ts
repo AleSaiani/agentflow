@@ -359,8 +359,11 @@ function cmdBoard(args: string[]): void {
     lines.push("");
   }
   if (stuck.length) {
-    lines.push(`BLOCKERS (${stuck.length}):`);
-    for (const e of stuck) lines.push(`  [WARN] [${e["cmd"]}] ${e["run_id"]}: ${e["reason"]}`);
+    lines.push(`CHECK BEFORE RESUMING (${stuck.length}):`);
+    for (const e of stuck) {
+      const reason = String(e["reason"]).replace("items stuck in_progress", "in progress (may still be running)");
+      lines.push(`  [WARN] [${e["cmd"]}] ${e["run_id"]}: ${reason}`);
+    }
     lines.push("");
   }
   if (failed.length && !values["no-failed"]) {
@@ -384,10 +387,10 @@ function cmdBoard(args: string[]): void {
   const enumActive = active.filter((e) => e["cmd"] === "foreach");
   if (enumActive.length && !pipeRuns.length) {
     const top = enumActive[0] as StateDict;
-    lines.push(`  - Send any message and the Stop hook will resume /agentflow:foreach '${top["run_id"]}' automatically`);
+    lines.push(`  - Check the owner and pause state before resuming /agentflow:foreach '${top["run_id"]}'`);
   }
   for (const e of stuck.slice(0, 2)) {
-    if (String(e["reason"]).includes("stuck in_progress")) lines.push(`  - \`${nodeCmd(`state/${e["cmd"]}.js`)} reset ${e["run_id"]} --in-progress-to-pending\``);
+    if (String(e["reason"]).includes("stuck in_progress")) lines.push(`  - \`${nodeCmd(`state/${e["cmd"]}.js`)} list ${e["run_id"]} --status in_progress\` — check workers, worktrees and results before retrying`);
     if (String(e["reason"]).includes("cap exhausted")) lines.push(`  - Bump max_auto_continues on '${e["run_id"]}' (edit state.json) or finalize the run`);
   }
   process.stdout.write(lines.join("\n") + "\n");

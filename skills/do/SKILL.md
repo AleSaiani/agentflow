@@ -1,24 +1,13 @@
 ---
 name: do
-description: |
-  Do a multi-step DETERMINISTIC operation ONCE, ad-hoc — without saving a workflow file. You describe the
-  outcome; `do` designs an inline pipeline (code/bash stages where possible, an LLM step only where real
-  judgment is needed — the determinism boundary), names the run, runs it to completion, then offers to
-  PROMOTE it to a reusable `workflows/<name>/WORKFLOW.md`. The fast path: throwaway now, keep it later if
-  it earned its place.
-
-  USE for "just do X", "i want to <multi-step thing>", a quick one-off pipeline over files/data, a
-  transform you will probably run once. Trigger on a multi-step / deterministic-operation intent.
-
-  DON'T use for: a single trivial action (just do it inline, no machinery); a reusable, parameterized
-  workflow you will run repeatedly or share (→ /agentflow:create-workflow, which saves a folder); running
-  an existing workflow file (→ /agentflow:run-workflow); applying one operation to each item of a list
-  (→ /agentflow:foreach). `do` is the *ephemeral* sibling of create-workflow.
+description: Run a one-off multi-step data transformation or deterministic pipeline without saving a workflow definition. Use develop for code changes and foreach for repeated work per item.
 allowed-tools: Bash, Read, Write, Edit, Glob, Grep, Agent
 argument-hint: <plain description of the one-off operation> [--name <id>] [--max-usd N]
 ---
 
 # /agentflow:do — design + run a throwaway deterministic operation
+
+> Follow [host instructions](../HOSTS.md) once per session.
 
 > **Make it visible:** say in one line that you are starting a `do` run (its name/run-id) so it is clear
 > an Agent Flow run is happening; `/agentflow:board` then lists it. All paths are relative to the
@@ -50,7 +39,7 @@ Drive exactly like `/agentflow:run-workflow`: handle `needs_agent` (dispatch the
 `result_pointer`.
 
 ## 4. Offer to promote (throwaway → reusable)
-When it worked, offer: *"Keep this as a reusable workflow?"* If yes, hand off to
+If repeated use is likely, mention that the workflow can be saved. When requested, use
 **/agentflow:create-workflow** to materialize `workflows/<name>/WORKFLOW.md` — lift inline `bash` commands
 into sibling scripts called via `{{workflow.dir}}`, and declare `params` for the inputs you hard-coded. If
 no, it stays a disposable run under `.agentflow/pipe/<name>/` — remove it anytime with
@@ -60,4 +49,4 @@ no, it stays a disposable run under `.agentflow/pipe/<name>/` — remove it anyt
 - **Ephemeral by default**: `do` does NOT write a `workflows/` folder unless the user promotes it.
 - **Deterministic-first**: the value is reproducibility — push logic into code stages; reserve LLM steps
   for genuine judgment, schema-constrained.
-- The run is durable (state on disk) and resumable across turns like any pipe (Stop hook auto-continues).
+- The run is durable (state on disk) and resumable across turns like any pipe when the host can continue.

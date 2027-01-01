@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
+import { promisify } from "node:util";
 
 const CLI = resolve("dist/state/queue.js");
 
@@ -86,6 +87,42 @@ test("queue: --stop-file pauses claiming; reclaim returns stale claims; add enqu
   writeFileSync(more, JSON.stringify([{ id: "c" }]), "utf8");
   assert.equal(run(dir, ["add", "q2", "--items", more]).added, 1);
   assert.equal(run(dir, ["status", "q2"]).pending, 3);
+});
+
+test("queue: reclaim fences stale completions and failures, including after a retry", () => {
+  const dir = mkdtempSync(join(tmpdir(), "queue-"));
+  const items = join(dir, "items.json");
+  writeFileSync(items, JSON.stringify([{ id: "a" }]));
+  run(dir, ["init", "q", "--items", items, "--prompt", "test", "--max-retries", "3"]);
+  run(dir, ["claim", "q", "--worker", "A"]);
+  assert.equal(run(dir, ["reclaim", "q", "--older-than", "0"]).reclaimed, 1);
+  const b = run(dir, ["claim", "q", "--worker", "B"]).item;
+  assert.throws(() => run(dir, ["complete", "q", "a"]), /claim-token/);
+  assert.throws(() => run(dir, ["fail", "q", "a", "--claim-token", "stale"]), /claim-token/);
+  assert.equal(run(dir, ["list", "q", "--status", "claimed"])[0].claimed_by, "B");
+  assert.equal(run(dir, ["fail", "q", "a", "--claim-token", b.claim_token, "--retry"]).status, "pending");
+  const c = run(dir, ["claim", "q", "--worker", "C"]).item;
+  assert.notEqual(c.claim_token, b.claim_token);
+  assert.throws(() => run(dir, ["complete", "q", "a", "--claim-token", b.claim_token]), /claim-token/);
+  assert.equal(run(dir, ["complete", "q", "a", "--claim-token", c.claim_token]).status, "done");
+});
+
+test("queue: concurrent claimants receive exactly one valid token after reclaim", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "queue-"));
+  const items = join(dir, "items.json");
+  writeFileSync(items, JSON.stringify([{ id: "a" }]));
+  run(dir, ["init", "q", "--items", items, "--prompt", "test"]);
+  run(dir, ["claim", "q"]);
+  run(dir, ["reclaim", "q", "--older-than", "0"]);
+  const results = await Promise.all(["B", "C", "D"].map(async worker => {
+    const { stdout } = await promisify(execFile)(process.execPath, [CLI, "claim", "q", "--worker", worker],
+      { env: { ...process.env, QUEUE_STATE_DIR: dir } });
+    return JSON.parse(stdout).item;
+  }));
+  const claims = results.filter(Boolean);
+  assert.equal(claims.length, 1);
+  assert.ok(claims[0].claim_token);
+  assert.equal(run(dir, ["complete", "q", "a", "--claim-token", claims[0].claim_token]).status, "done");
 });
 
 test("queue: budget-add records the --tokens/--usd/--event-type flags (not a silent no-op)", () => {

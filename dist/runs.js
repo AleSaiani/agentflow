@@ -7,7 +7,7 @@
  * Unlike /inspect and /board (read-only), /runs MUTATES state:
  *   runs [list] [--all] [--json]      list top-level jobs in scheduling order (the queue)
  *   runs stop <id>                    pause one job (and its whole subtree)
- *   runs resume <id>                  resume one paused job
+ *   runs resume <id> [--here]         resume one job, optionally in this session
  *   runs rm <id> [--force]            delete a run and its subtree
  *   runs clean [--failed|--all] [--older-than <dur>] [--dry-run]   GC finished runs
  *   runs pause                        pause the WHOLE engine (global stop button)
@@ -20,7 +20,7 @@
 import { existsSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { parseArgs } from "node:util";
-import { PRIMITIVES, childToParent, die, getPrimitive, isGloballyPaused, isPaused, isHelp, loadState, now, print, printUsage, saveAtomic, setGlobalPause, splitRunKey, statePath, topLevelRunKeys, } from "./common.js";
+import { PRIMITIVES, childToParent, die, getPrimitive, hostSession, isGloballyPaused, isPaused, isHelp, loadState, now, print, printUsage, saveAtomic, setGlobalPause, splitRunKey, statePath, topLevelRunKeys, } from "./common.js";
 // Ensure every primitive self-registers (PRIMITIVES populated, same set the hook schedules over).
 import "./state/enumerate.js";
 import "./state/foreach.js";
@@ -234,7 +234,12 @@ function cmdStop(args) {
     print({ stopped: `${cmd}/${runId}`, paused: true, note: "this job (and its subtree) will not auto-resume until `runs resume`" });
 }
 function cmdResume(args) {
-    const { values, positionals } = parseArgs({ args, allowPositionals: true, strict: true, options: { cmd: { type: "string" } } });
+    const { values, positionals } = parseArgs({
+        args, allowPositionals: true, strict: true,
+        options: { cmd: { type: "string" }, here: { type: "boolean" } },
+    });
+    if (values.here && positionals.length !== 1)
+        die("error: resume --here requires one root run-id");
     const idArg = positionals[0];
     // No id → resume the whole engine (counterpart of `runs pause`).
     if (!idArg) {
@@ -245,6 +250,18 @@ function cmdResume(args) {
     const [cmd, runId] = resolveRun(idArg, values["cmd"]);
     const p = statePath(cmd, runId);
     const state = loadState(p);
+    if (values.here) {
+        if (process.env["AGENTFLOW_CHILD"])
+            die("error: a child session cannot take over a job");
+        const session = hostSession();
+        if (!session)
+            die("error: --here requires a Claude Code or Codex session");
+        if (!topLevelRunKeys().includes(cmd + "/" + runId))
+            die("error: transfer the root job, not a child");
+        if (TERMINAL.has(state["status"]))
+            die("error: cannot transfer a terminal job");
+        state["owner_session"] = session;
+    }
     state["paused"] = false;
     state["updated_at"] = now();
     saveAtomic(p, state);

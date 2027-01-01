@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Agent Flow — agent workflows that survive the session, for Claude Code</title>
-<meta name="description" content="Open-source Claude Code plugin. Describe a workflow in plain English; Agent Flow builds it, runs it, and keeps it running across turns. As simple as a skill — no external tools, zero runtime dependencies.">
+<title>Agent Flow — agent workflows that survive the session, for Claude Code and Codex</title>
+<meta name="description" content="Open-source skills for Claude Code and Codex. Plan issues, review changes and resume local workflows from disk.">
 <meta property="og:title" content="Agent Flow">
-<meta property="og:description" content="Durable, deterministic LLM agent workflows — as simple as a Claude Code skill, with zero runtime dependencies. Open source.">
+<meta property="og:description" content="Reusable development skills and local checkpoints for Claude Code and Codex.">
 <meta property="og:type" content="website">
 <meta name="theme-color" content="#0a0f10">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230a0f10'/%3E%3Ctext x='6' y='23' font-family='monospace' font-size='18' fill='%232dd4bf'%3E%E2%96%B8%3C/text%3E%3C/svg%3E">
@@ -189,11 +189,11 @@
   <section class="hero">
     <div class="wrap herogrid">
       <div>
-        <span class="eyebrow"><span class="pulse" aria-hidden="true"></span> Open source · Claude Code plugin</span>
+        <span class="eyebrow"><span class="pulse" aria-hidden="true"></span> Open source · Claude Code + Codex</span>
         <h1>Agent workflows that <span class="hl">survive the session.</span></h1>
-        <p class="lede"><strong>Durable, deterministic LLM agent workflows</strong> — described in plain English, run inside Claude Code, with zero runtime dependencies.</p>
-        <p class="lede">A long, fan-out agent job dies on context compaction or when you close the session. Agent Flow makes every run a <span class="mono" style="color:var(--mint)">state.json</span> on disk that a Stop hook resumes across turns — nothing lost, nothing redone.</p>
-        <p class="lede">Authored as plain markdown — the <strong>same idea as a Claude Code skill</strong>, run right in your session. <span style="color:var(--mint)">No server, no Python, no extra services</span> — just the Node that Claude Code already runs on.</p>
+        <p class="lede"><strong>Skills for Claude Code and Codex.</strong> Plan issues from GitHub, Jira or a local checklist. Group related fixes into one PR and check which changes can use separate Git worktrees.</p>
+        <p class="lede">Use a recipe for a bugfix, feature, refactor or review. For longer jobs, save progress locally and hand off decisions and evidence to the next session.</p>
+        <p class="lede">Runs inside your host with Node.js 22+ and zero runtime npm dependencies.</p>
         <div class="cta">
           <a class="btn btn-primary" href="#install">Install the plugin</a>
           <a class="btn btn-ghost" href="https://github.com/AleSaiani/agentflow" target="_blank" rel="noopener">View source on GitHub →</a>
@@ -222,12 +222,12 @@
       <div class="sec-head reveal">
         <span class="kicker">Familiar by design</span>
         <h2>If you can write a skill, you can write a workflow.</h2>
-        <p>A <code>WORKFLOW.md</code> is the same idea as a Claude Code <strong style="color:var(--text)">skill</strong>: a markdown file with frontmatter and one heading per step. It lives in your session — <strong style="color:var(--text)">no server, no Python, no extra services</strong>; it runs on the same Node that powers Claude Code. Agent Flow just adds the durable state and the deterministic control flow that turn those steps into a resumable pipeline.</p>
+        <p>A <code>WORKFLOW.md</code> describes a reusable sequence of steps. The host reads the instructions and the local engine tracks progress for each stage.</p>
       </div>
       <div class="split reveal">
         <div class="panel">
           <h3><span class="mono" style="color:var(--faint)">SKILL.md</span></h3>
-          <p>Frontmatter + instructions → Claude performs one capability, on demand.</p>
+          <p>Frontmatter + instructions → the host performs one capability, on demand.</p>
         </div>
         <div class="panel good">
           <h3><span class="mono" style="color:var(--teal)">WORKFLOW.md</span></h3>
@@ -243,11 +243,11 @@
       <div class="split reveal">
         <div class="panel bad">
           <h3><span class="tag mono">// before</span></h3>
-          <p>You kick off a 200-file review, a multi-chapter draft, a queue drained from three terminals — and native Workflows fan it out fine. Then compaction hits at item 142, or you close the laptop. Native resume is scoped to the session: in-flight background agents are terminated, their uncommitted work goes with them, and nothing tells you it happened. No checkpoint, no resume. Hours gone.</p>
+          <p>You pause a 200-file review. Which files passed, which still need work, and did a worker already write results before the interruption?</p>
         </div>
         <div class="panel good">
           <h3><span class="tag mono">// with agent flow</span></h3>
-          <p>Each step is an LLM doing the work, but the control flow is <strong style="color:var(--text)">deterministic</strong> and every run is a <span class="mono" style="color:var(--mint)">state.json</span> on disk. A Stop hook auto-continues it across turns — surviving parallelism, interruption, and compaction. Resume at item 143.</p>
+          <p>Inspect the saved checkpoint, check outstanding results and resume the remaining items. An enabled Stop hook can request another turn in the owning session.</p>
         </div>
       </div>
     </div>
@@ -262,11 +262,11 @@
         <p>You describe the goal in plain English; the engine writes the exact commands. Below is what runs under the hood.</p>
       </div>
       <div class="grid">
-        <div class="card reveal"><span class="ix">01</span><h3>Durable &amp; resumable</h3><p>Every run is a <code>state.json</code> with atomic writes; a Stop hook continues in-flight runs across turns and survives compaction. A second hook snapshots the chat too.</p></div>
+        <div class="card reveal"><span class="ix">01</span><h3>Durable &amp; resumable</h3><p>A checkpoint stores progress on disk. A memory handoff adds decisions and next steps. Transcript hooks can also save raw chats locally.</p></div>
         <div class="card reveal"><span class="ix">02</span><h3>A programmatic vocabulary</h3><p><code>enumerate</code> · <code>foreach</code> · <code>reduce</code> · <code>group</code> · <code>repeat/until/while</code> · <code>step</code> — composed by <code>pipe</code>.</p></div>
         <div class="card reveal"><span class="ix">03</span><h3>Workflows as readable markdown</h3><p>Same shape as a <code>SKILL.md</code> — frontmatter + one heading per stage. Parameterize with <code>--param</code>, branch with <code>fork</code>, validate a step against a schema, nest sub-workflows.</p></div>
         <div class="card reveal"><span class="ix">04</span><h3>Any runtime for a step</h3><p>Run a prompt inline, in a subagent, or sessionlessly via <code>claude -p</code> / <code>codex exec</code> — the basis for cross-model conversations.</p></div>
-        <div class="card reveal"><span class="ix">05</span><h3>Scale safely</h3><p>Split a list across terminals with <code>--shard</code>, or drain one lock-free <code>queue</code> from many workers (atomic-rename claim, no double-processing); coordinate via a <code>mailbox</code>.</p></div>
+        <div class="card reveal"><span class="ix">05</span><h3>Scale safely</h3><p>Split a list across terminals with <code>--shard</code>, or share a <code>queue</code> across workers. After a reclaim, the next worker needs the current claim token to finish the item.</p></div>
         <div class="card reveal"><span class="ix">06</span><h3>Stay in control</h3><p>Cost caps (<code>--max-usd</code>) pause a run. Many jobs at once? <code>runs</code> shows the queue (priority, then FIFO); <code>runs pause</code> freezes the whole engine, <code>runs stop &lt;id&gt;</code> just one — all non-destructive. <code>board</code>/<code>inspect</code> show cost &amp; what's in flight.</p></div>
         <div class="card reveal"><span class="ix">07</span><h3>Reuse without re-running</h3><p><code>inspect results &lt;run&gt;</code> dumps a finished run's outputs (<code>--json</code> / <code>--checklist</code>) so you transform an expensive run deterministically — no re-review.</p></div>
         <div class="card wide reveal">
@@ -283,13 +283,13 @@
       <div class="sec-head reveal">
         <span class="kicker">Why Agent Flow</span>
         <h2>It earns its keep when work fans out, loops, or runs long enough to risk interruption.</h2>
-        <p>A plugin, not a platform. If your task is a single prompt, just ask Claude — and if your fan-out finishes in one sitting, native Workflows are simpler. Here's the honest comparison.</p>
+        <p>Choose the smallest set of skills for the job. Keep a single review inline or save progress for a batch.</p>
       </div>
       <div class="why">
-        <div class="card reveal"><span class="vs">alongside <b>native Workflows</b></span><p style="margin-top:12px">Not a replacement — they're the better tool for fan-out <em>within</em> a session. Agent Flow adds what comes after: native resume is same-session only, so pausing a session kills in-flight background agents and their uncommitted work. An Agent Flow run is a <code>state.json</code> the Stop hook picks up next turn — or tomorrow.</p></div>
-        <div class="card reveal"><span class="vs">instead of <b>plain sub-agents</b></span><p style="margin-top:12px">The same agents, but with durable state — they resume across turns and survive compaction, composed with a real vocabulary instead of ad-hoc prompting.</p></div>
-        <div class="card reveal"><span class="vs">instead of <b>LangGraph / LangChain</b></span><p style="margin-top:12px">No Python service, no runtime deps, no separate process — workflows live in your Claude Code session as readable, diffable markdown.</p></div>
-        <div class="card reveal"><span class="vs">instead of <b>Airflow / Prefect / Temporal</b></span><p style="margin-top:12px">No server, no scheduler, no infra — durability is a <code>state.json</code> on disk, not a database.</p></div>
+        <div class="card reveal"><span class="vs"><b>backlog</b></span><p style="margin-top:12px">Check dependencies and propose PR groups. Keep a separate acceptance check for each issue.</p></div>
+        <div class="card reveal"><span class="vs"><b>develop</b></span><p style="margin-top:12px">Reproduce a bug, implement a feature, preserve behavior during refactoring or review a diff read-only.</p></div>
+        <div class="card reveal"><span class="vs"><b>parallel</b></span><p style="margin-top:12px">Plan independent edits with your preferred worktree directory and branch conventions. Check the combined result.</p></div>
+        <div class="card reveal"><span class="vs"><b>memory</b></span><p style="margin-top:12px">Record decisions for a project or run. Recheck evidence when linked files change.</p></div>
       </div>
     </div>
   </section>
@@ -318,7 +318,7 @@
     <div class="wrap">
       <div class="sec-head reveal">
         <span class="kicker">Get started</span>
-        <h2>Two lines inside Claude Code.</h2>
+        <h2>Choose your host.</h2>
       </div>
       <div class="install reveal">
         <div class="ibar"><span>claude code — install</span><span>agentflow@agentflow</span></div>
@@ -329,7 +329,7 @@
           <div><span class="pr">/plugin</span> install agentflow@agentflow</div>
         </div>
       </div>
-      <p class="req">Requires <b>Node ≥ 22</b> and <b>Git Bash</b> (shell stages run under bash for POSIX semantics on every OS).</p>
+      <p class="req">For Codex, follow the <a href="https://github.com/AleSaiani/agentflow/blob/main/docs/codex.md">Codex setup guide</a>. In either host, ask for <b>agentflow:doctor</b> to check your installation. Shell stages require Bash.</p>
     </div>
   </section>
 </main>

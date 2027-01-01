@@ -1,23 +1,13 @@
 ---
 name: checklist
-description: |
-  Run a **repeatable checklist / to-do list** from a markdown file of `- [ ]` items — execute the open
-  items, tick them `[x]`, and write the file back. Re-running resumes only the still-open items, so the
-  file IS the durable, repeatable state.
-
-  USE for a generic user to-do that should be runnable again and again: "run my TODO.md", "esegui la
-  checklist", "go through CHECKLIST.md", "do the open items in release-steps.md". Each `- [ ]` line is
-  itself the instruction for that item (optionally refined by --prompt).
-
-  This is thin sugar over /agentflow:foreach with `--checkbox`: same engine, same durability and
-  cross-turn resume, friendlier defaults. For "apply one operation to a JSON list / folder / glob" use
-  /agentflow:foreach directly; to first GENERATE the list use /agentflow:enumerate; for one combined
-  output use /agentflow:reduce.
+description: Complete open Markdown checkboxes and tick finished items in the source file. Use backlog for prioritization or dependencies and foreach for processing without write-back.
 allowed-tools: Bash, Read, Write, Edit, Glob, Grep, Agent
 argument-hint: <checklist.md> [--prompt "<how to do each item>"] [--serial] [--model haiku|sonnet|opus] [--execution main-thread|subagent] [--dry-run]
 ---
 
 # /agentflow:checklist
+
+> Follow [host instructions](../HOSTS.md) once per session.
 
 > **Make it visible:** in one line say you're starting a checklist run (file + run-id). `/agentflow:board`
 > then lists it on disk — the audit trail. All paths are relative to the workspace root.
@@ -59,5 +49,5 @@ fixes the sugar.
 
 ## Notes
 - **Repeatable by design**: the checkbox file is the state. Nothing else is needed to resume.
-- Cross-turn durability and the Stop-hook auto-resume come for free from the foreach engine.
+- Resume the existing foreach checkpoint. Automatic continuation requires an eligible session and active hook.
 - To stop a long run, create the foreach `--stop-file`; to cap cost, pass `--max-usd` (see foreach).

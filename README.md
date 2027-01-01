@@ -2,48 +2,46 @@
 
 # Agent Flow
 
-**Agent workflows that survive the session.** Durable and deterministic, described in plain English — run inside Claude Code, with zero runtime dependencies.
+**Agent workflows that survive the session.** Durable and deterministic, described in plain English — run inside Claude Code or Codex, with zero runtime npm dependencies.
 
 [![CI](https://github.com/AleSaiani/agentflow/actions/workflows/ci.yml/badge.svg)](https://github.com/AleSaiani/agentflow/actions/workflows/ci.yml)
-[![version](https://img.shields.io/badge/version-1.0.0--beta.13-blue)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-1.0.0--beta.21-blue)](CHANGELOG.md)
 [![license](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 [![Claude Code](https://img.shields.io/badge/Claude%20Code-plugin-8A2BE2)](https://code.claude.com/docs/en/plugins)
+[![Codex](https://img.shields.io/badge/Codex-plugin-245a51)](docs/codex.md)
 [![node](https://img.shields.io/badge/node-%E2%89%A522-339933)](https://nodejs.org)
 
-`/agentflow:create-workflow` · `/agentflow:run-workflow` · [**Docs**](docs/) · [**Cookbook**](docs/cookbook.md)
+[**Claude Code**](docs/getting-started.md) · [**Codex**](docs/codex.md) · [**Docs**](docs/) · [**Cookbook**](docs/cookbook.md)
 
 </div>
 
 ---
 
-## The problem
+## Start with the task
 
-You kick off a long, multi-step agent job in Claude Code — *review 200 files*, *draft every chapter of an
-outline*, *drain a work queue from three terminals*. Claude Code's **native Workflows** will happily fan
-that out for you.
+Agent Flow is a set of skills for Claude Code and Codex. Ask in plain language or select a
+skill by name. A single code review can stay in the conversation. A batch that spans sessions
+can save progress under `.agentflow/` in your workspace.
 
-Then context **compaction** hits, or you close the laptop. And the run doesn't come back: native resume
-is scoped to the **session**, so in-flight background agents are terminated and their uncommitted work
-goes with them — with no completion signal to tell you it happened. There's no checkpoint to resume
-from. Hours of work, gone.
+| What you want | Where to start |
+|---|---|
+| “Check that the plugin is installed. Can I use Codex as a second model?” | [doctor](docs/reference.md#doctor) checks local files and optional CLI logins. |
+| “Plan three issues from Jira, GitHub or this checklist. Which fixes belong in one PR?” | [backlog](docs/reference.md#backlog) checks dependencies and keeps acceptance criteria per issue. |
+| “Fix this bug and show the failing case first.” | [develop](docs/reference.md#development-recipes) also covers features, refactoring and read-only review. |
+| “Can we work on these two groups in separate worktrees under D:/Worktrees?” | [parallel](docs/production.md#parallel-development) checks scope, paths and shared resources before editing. |
+| “Hand off this run to my next session.” | [memory](docs/reference.md#memory) pairs a checkpoint with decisions, evidence and next steps. |
+| “Run this same review every release.” | [create-workflow and run-workflow](docs/reference.md#authoring--running-workflows) save and execute a reusable plan. |
 
-## The fix
+For example, ask “Take the next five eligible GitHub issues, group related fixes, work in
+parallel where safe and stop before creating PRs.” The host should report selected and
+blocked issues, checks for each change and what remains. To pick up an interrupted job,
+ask “Continue where we left off.” See [how to resume](docs/reference.md#session-ownership-and-waits).
 
-**Agent Flow turns a plain-English goal into a durable, resumable workflow.** Each step is an LLM doing
-the work, but the **control flow is deterministic** and **every run is a `state.json` on disk** — so a
-`Stop` hook auto-continues it across turns, and a long job survives parallelism, interruptions, and even
-compaction. Close the laptop at step 47 of 100; reopen and it resumes at 48.
+Try the [five-issue walkthrough](docs/cookbook.md#from-issues-to-a-handoff) without a tracker,
+model call or branch creation. In Codex, select `agentflow:develop` or name it in your request.
+The examples below use Claude Code's `/agentflow:…` notation.
 
-> **You don't type the flags.** You describe the goal; the skill writes the exact commands. The
-> `/agentflow:…` lines in this README show *what runs under the hood*, for transparency.
-
-**Familiar by design.** If you've written a Claude Code skill, you already know the shape: a `WORKFLOW.md`
-is the same idea as a `SKILL.md` — frontmatter plus one heading per step — run right in your session.
-**No server, no Python, no extra services** — it runs on the same Node that powers Claude Code; Agent
-Flow just adds the durable state and deterministic control flow that turn those steps into a resumable pipeline.
-
-<!-- demo GIF (recorded with charmbracelet/vhs) goes here once captured:
-     ![Agent Flow demo](docs/assets/demo.gif) -->
+## A reusable workflow
 
 ```text
 You ▸ /agentflow:create-workflow "review every .cs file in src → group findings by area → one digest"
@@ -60,7 +58,8 @@ Agent Flow ▸ stage 2/4 · review  ███████░░░  142/200 item
 
 ## Quickstart
 
-**Install** (inside Claude Code):
+**Codex** users can follow the [local installation and verification steps](docs/codex.md).
+For **Claude Code**, run these commands inside the host.
 
 ```shell
 /plugin marketplace add AleSaiani/agentflow
@@ -98,16 +97,16 @@ the LLM adds is the *work inside* the stages that need judgment. → Full walkth
 ## How it works
 
 ```text
-plain-English goal  →  WORKFLOW.md (deterministic spec)  →  state.json on disk  →  Stop hook resumes across turns
+goal → WORKFLOW.md → run checkpoint → inspect and continue
 ```
 
-- **Runs are state on disk.** Every invocation is a `state.json` under `.agentflow/<cmd>/<run-id>/`.
-  Claude is the only writer (atomic temp-file + rename), so an interrupted write never corrupts a run —
-  and resuming needs only the file, not the chat history.
-- **The Stop hook is the continuity engine.** When a turn ends, a hook scans for in-flight runs and, if
-  there's residual work under the cap, resumes them — purely from disk. That's what carries a loop across
-  turns and across compaction, with no daemon. A second hook **snapshots the chat transcript** to
-  `.agentflow/chat/` before compaction.
+- **Checkpoints** record progress in `.agentflow/<cmd>/<run-id>/state.json`. Inspect unfinished
+  work and its side effects before retrying. Keep the workspace and its outputs together.
+- **Continuation** requires an active host. An enabled Stop hook can request another turn for
+  eligible work in the owning session. To move to another session, follow the
+  [transfer instructions](docs/reference.md#session-ownership-and-waits).
+- **Privacy** matters. Active transcript hooks can copy raw conversations and tool output to
+  `.agentflow/chat/`. Keep the directory private and out of version control.
 - **The determinism boundary.** The LLM produces *structured data*; **branching is always code over that
   data, never a judgment on free text**. A fuzzy decision ("did the review find a security issue?")
   becomes a step whose structured output (a bool/enum) a deterministic predicate reads.
@@ -116,8 +115,7 @@ plain-English goal  →  WORKFLOW.md (deterministic spec)  →  state.json on di
 
 ## What you get
 
-- **Durable & resumable** — runs survive parallelism, interruption, and context compaction; nothing has
-  to be redone.
+- **Durable & resumable** — inspect completed items and reconcile unfinished work after an interruption.
 - **A programmatic vocabulary** — `enumerate` (unfold) · `foreach` (map) · `reduce` (fold) · `group`
   (partition) · `repeat`/`until`/`while` (loop) · `step` (one unit) — composed by `pipe`.
 - **Workflows as readable markdown** — author `WORKFLOW.md`, parameterize with `params` + `--param`,
@@ -126,7 +124,7 @@ plain-English goal  →  WORKFLOW.md (deterministic spec)  →  state.json on di
 - **Any runtime for a step** — run a prompt inline, in a subagent, or **sessionlessly via `claude -p` /
   `codex exec`** — the basis for cross-model (adversarial/cooperative) conversations.
 - **Scale safely** — split a list across terminals with `--shard`, or have many workers drain one
-  **lock-free queue** (atomic-rename claim, no double-processing); coordinate instances via a **mailbox**.
+  **shared queue** (atomic claims and checked reassignment); coordinate instances via a **mailbox**.
 - **Stay in control** — **cost caps** (`--max-usd`) pause a run; a `--stop-file` pauses on demand;
   `pipe progress` shows where you are; `board`/`history`/`inspect` show what's in flight and what it cost.
 - **Reuse results without re-running** — `inspect results <run>` dumps a finished run's outputs
@@ -134,28 +132,11 @@ plain-English goal  →  WORKFLOW.md (deterministic spec)  →  state.json on di
   review results into a `CHECKLIST.md` without one re-review.
 - **Zero runtime dependencies** — TypeScript compiled to a committed `dist/`; Node builtins only; Apache-2.0.
 
-## Why Agent Flow
+## Scope and limits
 
-Agent Flow is a **plugin, not a platform**. It earns its keep on exactly one axis: work that must
-**outlive the session** it started in. If your task is a single prompt, just ask Claude. If your fan-out
-finishes inside one sitting, Claude Code's **native Workflows** are simpler — use those.
-
-Where it still pays off: work that **fans out** over many items, **loops** until a condition holds, or
-runs long enough to **risk interruption** — and that you need to be able to *audit* afterwards.
-
-| Instead of… | Agent Flow gives you |
-|---|---|
-| **Claude Code's native Workflows** | Not a replacement — they're the better tool for fan-out *within* a session. Agent Flow adds what happens **after** it: native resume is same-session only (pausing a session kills in-flight background agents, and their uncommitted work goes with them), while an Agent Flow run is a `state.json` a Stop hook picks up next turn — or tomorrow |
-| **Plain Claude Code sub-agents** | The same agents, but with durable state — they resume across turns and survive compaction, composed with a real vocabulary instead of ad-hoc prompting |
-| **LangGraph / LangChain** | No Python service, no runtime deps, no separate process — workflows live in your Claude Code session as readable, diffable markdown |
-| **Airflow / Prefect / Temporal** | No server, no scheduler, no infra — durability is a `state.json` on disk, not a database |
-
-### What it doesn't do
-
-Stated plainly, so you can rule it out fast: **no git-worktree isolation** for parallel agents (native
-Workflows have it), **no true background execution** — progress is made per turn, driven by the Stop
-hook — and **no completion notification** beyond the opt-in `notify` webhook. It is a session-scoped
-plugin that happens to survive sessions, not a scheduler.
+The [parallel skill](skills/parallel/SKILL.md) guides the host through independent changes using
+native agents and Git worktrees. It leaves branches, worktrees and cleanup under your control.
+Progress depends on the active host and its hooks. The optional `notify` webhook can report completion.
 
 ## Examples
 
@@ -183,6 +164,11 @@ are **building blocks** the engine composes for you, kept out of the `/` menu so
 
 | Command | What it does |
 |---|---|
+| `develop` | [Apply a bugfix, feature, refactor or read-only review recipe](docs/reference.md#development-recipes) |
+| `parallel` | [Plan independent edits, use native worktrees and verify results together](docs/production.md#parallel-development) |
+| `backlog` | [Triage local tasks, GitHub Issues or Jira and group related issues for one PR](docs/reference.md#backlog) |
+| `memory` | [Remember decisions, recall evidence and hand off a run](docs/reference.md#memory) |
+| `doctor` | Check bundled files, host session detection, Bash and optional CLI login status |
 | `do` | Describe a one-off deterministic operation → designs + runs an inline pipeline, then offers to promote it to a saved workflow |
 | `how` | Help desk: "how do I … with Agent Flow?" → the right command + a copy-paste recipe (read-only) |
 | `create-workflow` | Author a reusable `WORKFLOW.md` (validates + previews) |
@@ -193,7 +179,7 @@ are **building blocks** the engine composes for you, kept out of the `/` menu so
 
 **Building blocks** — composed by the engine, hidden from the `/` menu (`user-invocable: false`) but
 still scriptable via their CLIs: the FP vocabulary `enumerate` · `foreach` · `reduce` · `group` ·
-`repeat`/`until`/`while` · `step` · `pipe`, plus `queue` (lock-free shared queue), `mailbox` (directed
+`repeat`/`until`/`while` · `step` · `pipe`, plus `queue` (shared queue), `mailbox` (directed
 cross-instance messages), `notify` (webhook/desktop), `history`. Sources are pluggable everywhere — a
 folder, a markdown checklist (`- [ ] task {model:opus}`), a JSON list, or another run's output.
 
@@ -228,6 +214,7 @@ redone:
 | Page | What it covers |
 |---|---|
 | **[Getting started](docs/getting-started.md)** | Install · see the engine work in ~10s (no LLM) · your first real run |
+| **[Codex quickstart](docs/codex.md)** | Local marketplace setup, optional runtimes, hook trust and manual continuation |
 | **[Concepts](docs/concepts.md)** | The mental model: runs as state on disk, the Stop hook, the determinism boundary, the workflow layer |
 | **[Cookbook](docs/cookbook.md)** | Real scenarios: one command → full workflow → operating at scale → composing operators |
 | **[Reference](docs/reference.md)** | Every command, flag, and CLI subcommand · the WORKFLOW.md schema · sources & views |
@@ -237,6 +224,8 @@ redone:
 New here? Read **Getting started**, skim **Concepts**, then keep the **Cookbook** open and copy from it.
 
 ## Install & requirements
+
+For Codex, follow the [Codex quickstart](docs/codex.md). For Claude Code, use the commands below.
 
 ```shell
 # inside Claude Code
@@ -265,11 +254,9 @@ npm run build && npm test`) and the PR workflow. Security reports go through the
 
 ## Status
 
-`1.0.0-beta.13`. Primitives, the workflow layer (WORKFLOW.md, params, fork, schema validation, stage
-retry/timeout, approval gate, on-failure), `queue`/`mailbox`/`step`, inspect/board, and the hooks
-(cross-turn resume + preserve-chat) are implemented and covered by an automated suite (**136 tests**, run
-in CI) including a simulated cross-turn loop. The recommended final check before production is a **live
-multi-turn Claude Code session smoke test**. Roadmap and deferred items live in [CHANGELOG.md](CHANGELOG.md).
+`1.0.0-beta.21` · [Release notes](CHANGELOG.md). Run `npm test` (176 tests) from a development checkout
+for engine, simulated hook and documentation checks. Before adopting the plugin, verify
+[continuation in a disposable session](docs/beta-test.md) on your host.
 
 ## License
 

@@ -1,24 +1,14 @@
 ---
 name: inspect
-description: |
-  Read-only inspector over runs of any primitive (enumerate / foreach / group / reduce / iterate /
-  pipe). Lists runs, shows a run's status, draws a /agentflow:pipe child tree, aggregates budget across a
-  run and its children, prints a timeline. Never mutates state.
-
-  USE whenever the user wants to debug, inspect, or report on a run — "show me", "what happened", "how
-  much did X cost", "why did Y fail", "list active runs".
-
-  DON'T use to do work (the other skills do that) or for non-Agent Flow state (it only knows `.agentflow/enumerate/`,
-  `.agentflow/foreach/`, `.agentflow/group/`, `.agentflow/iterate/`, `.agentflow/reduce/`, `.agentflow/pipe/`).
-  Also turns a finished run's outputs into reusable data WITHOUT re-running it ("turn that review into a
-  checklist", "give me all results as JSON"): `results <id> --json | --checklist`.
-  Explicit: `/agentflow:inspect runs | show <id> | results <id> | tree <id> | budget <id> | timeline <id>`.
+description: Read one run's status, children, costs, timeline or saved results. Use board for a workspace overview and runs to change execution state.
 allowed-tools: Bash, Read
 argument-hint: runs | show <run-id> | results <run-id> [--checklist|--json] | tree <run-id> | budget <run-id> | timeline <run-id>
 disable-model-invocation: false
 ---
 
 # /agentflow:inspect
+
+> Follow [host instructions](../HOSTS.md) once per session.
 
 You are operating the read-only inspector. There is no state to manage and nothing to write. Your job is to dispatch the right subcommand and surface the output to the user.
 

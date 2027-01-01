@@ -140,26 +140,29 @@ function buildArgv(runtime: string, prompt: string, model: string): [string, str
 
 /** Extract a result string from a CLI's stdout: Claude `--output-format json` → .result; codex jsonl
  *  → the last event's text; otherwise the raw stdout. */
-function extractResult(stdout: string): string {
+function extractResult(stdout: string, runtime?: string): string {
   const trimmed = stdout.trim();
   try {
     const obj = JSON.parse(trimmed);
-    if (obj && typeof obj === "object" && typeof (obj as Record<string, unknown>)["result"] === "string")
-      return (obj as Record<string, unknown>)["result"] as string;
+    if (runtime !== "codex-cli" && typeof obj?.result === "string")
+      return obj.is_error ? "" : obj.result;
   } catch {
     /* not a single JSON object — maybe jsonl */
   }
+  if (runtime === "claude-cli") return "";
   let last = "";
   for (const line of trimmed.split(/\r?\n/)) {
     if (!line.trim()) continue;
     try {
       const e = JSON.parse(line) as Record<string, unknown>;
+      if (e["type"] === "turn.failed") return "";
       // codex exec --json: {"type":"item.completed","item":{"type":"agent_message","text":"…"}}
       const item = e["item"] as Record<string, unknown> | undefined;
-      if (item && item["type"] === "agent_message" && typeof item["text"] === "string" && item["text"]) {
+      if (e["type"] === "item.completed" && item && item["type"] === "agent_message" && typeof item["text"] === "string" && item["text"]) {
         last = item["text"] as string;
         continue;
       }
+      if (runtime === "codex-cli") continue;
       const msg = (e["message"] as Record<string, unknown>) ?? {};
       const content = msg["content"] ?? e["content"] ?? e["text"];
       if (typeof content === "string") last = content;
@@ -171,7 +174,7 @@ function extractResult(stdout: string): string {
       /* non-JSON line */
     }
   }
-  return last || trimmed;
+  return runtime ? last : last || trimmed;
 }
 
 /**
@@ -198,6 +201,12 @@ function spawnCli(
   return r;
 }
 
+function failStep(runId: string, state: StateDict, error: string): void {
+  markFailed(state, error);
+  save(runId, state);
+  print({ run_id: runId, status: STATUS_FAILED, error });
+}
+
 /** Engine-driven execution for the CLI runtimes: spawn the binary, capture + extract, mark terminal. */
 function cmdRun(args: string[]): void {
   const { positionals } = parseArgs({ args, allowPositionals: true, strict: true, options: {} });
@@ -212,7 +221,16 @@ function cmdRun(args: string[]): void {
 
   let prompt = String(state["prompt"] ?? "");
   const input = cfg["input"] as string | null;
-  if (input && existsSync(input)) prompt += `\n\n<input>\n${readFileSync(input, "utf8")}\n</input>`;
+  if (input !== null) {
+    try {
+      prompt += `\n\n<input>\n${readFileSync(input, "utf8")}\n</input>`;
+    } catch (error) {
+      return failStep(runId, state, `Cannot read --input ${input}: ${String(error)}`);
+    }
+  }
+  const timeout = Number(process.env["STEP_TIMEOUT_MS"] ?? 1_800_000);
+  if (!Number.isSafeInteger(timeout) || timeout <= 0 || timeout > 2_147_483_647)
+    return failStep(runId, state, "STEP_TIMEOUT_MS must be an integer from 1 to 2147483647");
 
   markInProgress(state);
   save(runId, state);
@@ -223,16 +241,18 @@ function cmdRun(args: string[]): void {
   // Stop hook a no-op there; dropping the *_STATE_DIR overrides keeps it out of our state entirely.
   const childEnv: NodeJS.ProcessEnv = { ...process.env, AGENTFLOW_CHILD: "1" };
   for (const k of Object.keys(childEnv)) if (k.endsWith("_STATE_DIR")) delete childEnv[k];
-  // `input: ""` closes the child's stdin immediately. `codex exec` otherwise prints "Reading additional
-  // input from stdin..." and blocks forever even though the prompt came in as an argument.
-  const r = spawnCli(bin, argv, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, env: childEnv, input: stdinPrompt });
+  const r = spawnCli(bin, argv, {
+    encoding: "utf8", maxBuffer: 64 * 1024 * 1024, env: childEnv, input: stdinPrompt,
+    timeout, killSignal: "SIGKILL",
+  });
   if (r.error || r.status !== 0) {
+    if ((r.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT")
+      return failStep(runId, state, `${bin} timed out after ${timeout} ms`);
     const err = (r.error?.message || r.stderr || `${bin} exited ${r.status}`).slice(0, 500);
-    markFailed(state, err);
-    save(runId, state);
-    return print({ run_id: runId, status: STATUS_FAILED, error: err });
+    return failStep(runId, state, err);
   }
-  const result = extractResult(r.stdout ?? "");
+  const result = extractResult(r.stdout ?? "", runtime);
+  if (!result.trim()) return failStep(runId, state, `${runtime} returned no valid result`);
   const outPath = join(dirname(pathFor(runId)), "output.txt");
   writeFileSync(outPath, result, "utf8");
   state["output"] = result;
@@ -286,9 +306,7 @@ function cmdFail(args: string[]): void {
   const runId = positionals[0];
   if (!runId) die("error: fail requires a run_id");
   const state = load(runId);
-  markFailed(state, values["error"] as string);
-  save(runId, state);
-  print({ run_id: runId, status: STATUS_FAILED, error: values["error"] });
+  failStep(runId, state, values["error"] as string);
 }
 
 function cmdStatus(args: string[]): void {

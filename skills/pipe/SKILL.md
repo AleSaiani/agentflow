@@ -1,32 +1,14 @@
 ---
 name: pipe
 user-invocable: false
-description: |
-  Run an ordered pipeline of stages — each a bash command, a json write, or another primitive
-  (/agentflow:enumerate, /agentflow:foreach, /agentflow:group, /agentflow:reduce, or a loop). The composer: it holds no
-  map/fold/loop of its own; it sequences the primitives that do, with declarative wiring and per-stage
-  `when` guards.
-
-  USE for a multi-step workflow with ≥ 2 ordered steps where one feeds the next — "fetch issues, triage
-  each, then summarize", "review files, group findings, then report". To run a SAVED workflow-file use
-  /agentflow:run-workflow; to AUTHOR one use /agentflow:create-workflow.
-
-  DON'T use for a single step (call the primitive directly) or independent parallel work over a list
-  (that's /agentflow:foreach). Explicit invocation (`/agentflow:pipe …`) skips these checks.
+description: Compose and drive ordered stages with deterministic branching, typed outputs and child runs. Use run-workflow for a saved definition.
 allowed-tools: Bash, Read, Write, Edit, Glob, Grep, Agent
 argument-hint: (--stages <json> | --workflow <json>) [--context-policy summary|none|last-only|full] [--no-stop-on-failure]
 ---
 
 # /agentflow:pipe
 
-> **Make it visible:** the moment you start, say so in one line (skill + run-id) so it's clear an Agent Flow
-> run is happening; `/agentflow:board` then lists every run on disk — the audit trail.
-
-> **Portable bundle**. To use this skill in another project, copy:
-> - `${CLAUDE_PLUGIN_ROOT}/skills/pipe/` (this folder: SKILL.md + defaults.md)
-> - `${CLAUDE_PLUGIN_ROOT}/dist/` (`common.js`, `state/pipe.js`, plus all child primitives' state.py)
-> - `${CLAUDE_PLUGIN_ROOT}/dist/hook/continue.js` — generalized Stop hook
-> - the Stop hook is wired automatically by the plugin (hooks/hooks.json)
+> Follow [host instructions](../HOSTS.md) once per session.
 
 You are the **orchestrator** of a `/agentflow:pipe` run. The pipe itself is a state machine: each turn you call `state/pipe.js tick <run-id>` and act on the JSON it returns. The composer never mutates child state; it only reads it to decide when to advance.
 
@@ -123,7 +105,8 @@ node "${CLAUDE_PLUGIN_ROOT}/dist/state/pipe.js" init <run-id> \
   [--no-stop-on-failure] [--auto-continue|--no-auto-continue] [--force]
 ```
 
-If the run-id exists **without `--force`**: ask the user `resume` or `reset`.
+For a requested resume, verify the existing run and continue at Step 3 without init.
+Clarify conflicting scopes. Require explicit permission before replacing state.
 
 ## Step 3 — Tick loop
 
@@ -170,12 +153,12 @@ The output includes `cmd`, `suggested_child_run_id`, and `init_args`. Steps:
    node "${CLAUDE_PLUGIN_ROOT}/dist/state/pipe.js" start-primitive-child <run-id> \
      --child-cmd <cmd> --child-run-id <suggested_child_run_id>
    ```
-3. **Exit the turn** — the Stop hook will resume the child primitive on subsequent turns. The child has its own SKILL.md flow (e.g. /agentflow:foreach dispatch loop). When the child is done, the hook resumes /agentflow:pipe.
+3. **With a trusted Stop hook**, exit the turn — the Stop hook will resume the child primitive on subsequent turns. The child has its own SKILL.md flow (e.g. /agentflow:foreach dispatch loop). When the child is done, the hook resumes /agentflow:pipe.
 
-DO NOT also run the child's dispatch loop yourself here. Let the child's own SKILL.md handle it via cross-turn auto-continue.
+Use only one driver. Without auto-continue, follow the child's SKILL.md here, then tick the parent.
 
 ### action = `await_primitive`
-This means a primitive child is still working. **Exit the turn** — you should not normally see this directly because the hook prefers the child's checker, but if you do, just exit and the next Stop firing will resume the child.
+Check the existing child. Wait for active work using the host instructions. If no worker is active, resume that child via its skill without dispatching duplicate work.
 
 ### action = `advance_after_child`
 The current primitive stage's child is done (or failed). Call:

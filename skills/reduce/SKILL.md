@@ -1,29 +1,14 @@
 ---
 name: reduce
 user-invocable: false
-description: |
-  Collapse N results into 1 digest (markdown or JSON) via a single agent — the **fold** (N→1).
-
-  USE when finished work needs synthesizing into one artifact — a /agentflow:foreach run, several result
-  files, or inline data: "summarize all these", "roll this up", "give me one report / top-N / hotspot
-  list from these". Best with a persisted source and many inputs.
-
-  DON'T use for a handful of results (summarize inline), a one-off question about results, or when
-  there's no persisted source to read. Explicit invocation (`/agentflow:reduce …`) skips these checks.
+description: Combine many results into a single Markdown or JSON digest. Use group for separate buckets and foreach for one output per item.
 allowed-tools: Bash, Read, Write, Edit, Glob, Grep, Agent
 argument-hint: --inputs <descriptors.json> --prompt "<synthesis>" [--output-format markdown|json] [--model haiku|sonnet|opus]
 ---
 
 # /agentflow:reduce
 
-> **Make it visible:** the moment you start, say so in one line (skill + run-id) so it's clear an Agent Flow
-> run is happening; `/agentflow:board` then lists every run on disk — the audit trail.
-
-> **Portable bundle**. To use this skill in another project, copy:
-> - `${CLAUDE_PLUGIN_ROOT}/skills/reduce/` (this folder: SKILL.md + defaults.md)
-> - `${CLAUDE_PLUGIN_ROOT}/dist/` (`common.js`, `state/reduce.js`) — shared framework
-> - `${CLAUDE_PLUGIN_ROOT}/dist/hook/continue.js` — generalized Stop hook
-> - the Stop hook is wired automatically by the plugin (hooks/hooks.json)
+> Follow [host instructions](../HOSTS.md) once per session.
 
 You are the **orchestrator** of a `/agentflow:reduce` run. Job:
 1. resolve N inputs (from another run, a file, or inline),

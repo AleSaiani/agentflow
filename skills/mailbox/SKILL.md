@@ -1,20 +1,14 @@
 ---
 name: mailbox
 user-invocable: false
-description: |
-  Directed outbox/inbox messaging between concurrent Agent Flow instances or sessions. One instance
-  sends to a named box, another receives from it; `recv` claims the oldest message with an atomic
-  rename, so two receivers never get the same message (FIFO, no locks). The cross-instance comms layer
-  behind cross-model conversations and multi-session coordination.
-
-  USE for directed messages between agents/sessions ("send this to the reviewer instance", "have model
-  A and model B exchange via mailboxes", "coordinate two terminals with messages"). For a shared *work*
-  pool that any worker drains, use /agentflow:queue instead.
+description: Exchange directed local messages between Agent Flow instances using named inboxes. Use notify for external or desktop notifications.
 allowed-tools: Bash, Read, Write
 argument-hint: send <id> --to <box> --message "<text>" | recv <id> --box <box> | peek <id> --box <box> | status <id>
 ---
 
 # /agentflow:mailbox
+
+> Follow [host instructions](../HOSTS.md) once per session.
 
 > **Make it visible:** say in one line what you send/receive (box + who).
 

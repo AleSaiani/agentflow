@@ -1,18 +1,6 @@
 ---
 name: audit
-description: |
-  Deep code-audit recipe: discover files in a target → review each (LLM, cached) → partition by
-  component → executive digest with hotspots and recurring patterns. A layer-3 recipe over /agentflow:pipe
-  (the 6-stage pipeline and caching are detailed in the body).
-
-  USE when the user asks to "review / audit / find bugs across" a folder, repo, or glob and wants a
-  persisted, structured report — and the target is large enough (≥ ~10 files) that per-file parallelism
-  plus a digest beats reading inline.
-
-  DON'T use for a few named files (read them inline), exploratory questions ("what does this do?"), or
-  generic per-item work that isn't a code review (→ /agentflow:foreach).
-  Not a `/`-menu command — it's the shipped `workflows/audit/` recipe: reach it by asking ("audit src
-  for bugs"), or run it directly with `/agentflow:run-workflow workflows/audit/WORKFLOW.md`.
+description: Review a codebase or directory file by file, group findings by component and produce a digest. For a single diff use develop review.
 allowed-tools: Bash, Read, Write, Edit, Glob, Grep, Agent
 argument-hint: --target <path> [--file-glob "**/*.cs"] [--exclude <globs>] [--run-id NAME]
 user-invocable: false
@@ -20,8 +8,7 @@ user-invocable: false
 
 # /agentflow:audit
 
-> **Make it visible:** the moment you start, say so in one line (skill + run-id) so it's clear an Agent Flow
-> run is happening; `/agentflow:board` then lists every run on disk — the audit trail.
+> Follow [host instructions](../HOSTS.md) once per session.
 
 You are the orchestrator of a `/agentflow:audit` recipe. Your job is to **construct a 6-stage pipeline.json**, hand it to `/agentflow:pipe`, and let the framework drive execution. The recipe itself adds no new primitives.
 
@@ -44,6 +31,10 @@ Required: `--target <path>`. If missing → ask via `AskUserQuestion` or abort w
 Echo the resolved config + run-id in one line. If target has > 200 files, ask for confirmation (cost/duration warning).
 
 ## Step 1 — Working dirs
+
+If the ID already exists, verify scope and inputs before writing anything. For a matching
+resume, continue at Step 5. For a collision choose a fresh ID or clarify the intended job.
+An explicit ID alone never authorizes replacement.
 
 Create `.agentflow/audit/<run-id>/` (recipe scratch) and `.agentflow/pipe/<run-id>/` (pipeline state).
 
@@ -80,8 +71,7 @@ node "${CLAUDE_PLUGIN_ROOT}/dist/state/pipe.js" init <run-id> \
   --workflow "${CLAUDE_PLUGIN_ROOT}/workflows/audit/WORKFLOW.md" \
   --param target="<resolved-target-path>" \
   [--param glob="**/*.cs"] [--param exclude="<globs>"] \
-  [--no-stop-on-failure if user passed --keep-going] \
-  [--force if --run-id was explicitly provided and overrides existing]
+  [--no-stop-on-failure if user passed --keep-going]
 ```
 
 `/agentflow:pipe init` automatically runs schema validation on every primitive stage's init_args (catches typos in flags / bad kind values / missing required configs BEFORE the pipeline starts). A clear error listing surfaces here, not mid-run.
@@ -101,7 +91,8 @@ Output is JSON:
 
 ### When `needs_agent` for `/agentflow:foreach review`:
 
-1. Run the child init: `node "${CLAUDE_PLUGIN_ROOT}/dist/state/foreach.js" init <suggested_child_run_id> <init_args...> --force`
+1. Check for an existing child first. Resume a matching child and stop on conflicting state.
+   For a new child run: `node "${CLAUDE_PLUGIN_ROOT}/dist/state/foreach.js" init <suggested_child_run_id> <init_args...>`
 2. Record in pipe: `node "${CLAUDE_PLUGIN_ROOT}/dist/state/pipe.js" start-primitive-child <run-id> --child-cmd foreach --child-run-id <suggested>`
 3. Follow `/agentflow:foreach` SKILL.md Step 4 dispatch loop: status → claim → split into chunks → fan-out parallel Agents in ONE message → complete-batch each result file.
 4. After every Agent return, record token usage: `node "${CLAUDE_PLUGIN_ROOT}/dist/state/foreach.js" budget-add <enum-run-id> --tokens <total_tokens> --model <review_model>` so the budget aggregates correctly.

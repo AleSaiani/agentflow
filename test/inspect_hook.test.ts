@@ -118,6 +118,13 @@ test("inspect runs/board surface the active run", () => {
   assert.equal(history[0].cmd, "foreach");
   assert.equal(history[0].run_id, "rb");
   assert.ok(history[0].updated_at);
+
+  run(ENUM, env, ["claim", "rb", "--count", "1"]);
+  const guidance = run(INSPECT, env, ["board"]);
+  assert.match(guidance, /list rb --status in_progress/);
+  assert.doesNotMatch(guidance, /--in-progress-to-pending|will resume|stuck in_progress/);
+  const after = JSON.parse(run(INSPECT, env, ["show", "rb"]));
+  assert.equal(after.items.in_progress, 1);
 });
 
 test("inspect results: dumps a finished foreach run's items (lossless) as json + checklist", () => {

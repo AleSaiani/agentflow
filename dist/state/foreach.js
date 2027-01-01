@@ -654,14 +654,20 @@ function hasResidualWork(state) {
     const inProgress = items.filter((i) => i["status"] === STATUS_IN_PROGRESS).length;
     if (pending === 0 && inProgress === 0)
         return null;
-    return [pending, inProgress];
+    return [pending, inProgress, state.config?.serial];
 }
 function resumeMsg(runId, residual) {
-    const [pending, inProgress] = residual;
+    const [pending, inProgress, serial] = residual;
+    if (serial) {
+        return `/agentflow:foreach run '${runId}' has ${pending} pending and ${inProgress} in progress. ` +
+            `Read its task_prompt and check status and limits. Resume with foreach claim-serial ${runId}. ` +
+            "Keep the current claim and verify prior effects before continuing.";
+    }
     return (`/agentflow:foreach run '${runId}' is not complete: ${pending} pending, ${inProgress} in_progress. ` +
-        `Resume the foreach loop for this run-id (do NOT re-init; read the state and process the next batch, ` +
-        `dispatching subagents or processing inline per config.execution). ` +
-        `If items are stuck in 'in_progress' from a prior session, reset them with the foreach \`reset ${runId} --in-progress-to-pending\` subcommand.`);
+        "Read task_prompt and check status and limits. " +
+        (inProgress
+            ? `Run foreach list ${runId} --status in_progress and check active workers, worktrees and results before claiming more.`
+            : "Resume the next batch per config.execution without reinitializing the run."));
 }
 const PRIM = new Primitive(CMD, {
     isDone,

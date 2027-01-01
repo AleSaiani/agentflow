@@ -1,37 +1,15 @@
 ---
 name: foreach
 user-invocable: false
-description: |
-  Apply ONE operation to EVERY item of a list — the **map** (N→N). The operation is a prompt; items
-  come from a JSON list, a markdown checklist, or another run's output. Runs in parallel subagents or
-  inline in the main thread, with persistent state and cross-turn auto-continue.
-
-  USE on any "do the same thing to each of these" intent — formal OR casual: "for each X…", "per ogni…",
-  "go through these one by one", "do every item in TODO.md", "review each of these files", "handle all
-  of them", a glob, a folder. Trigger on the INTENT, then judge by count (the count gate, Step 2.5):
-  - 1–2 items → just do it inline, no machinery;
-  - a borderline handful (~3–10) → ask whether to use the durable/parallel mechanism or handle inline;
-  - genuinely many, or heavy/independent items → use foreach.
-
-  DON'T use when the list must first be generated from a spec (→ /agentflow:enumerate, then foreach), or you
-  need one combined output (→ /agentflow:reduce). For the prebuilt "review every file → digest", use /agentflow:audit.
-
-  Explicit invocation (`/agentflow:foreach …`) skips the count check — the user already chose the mechanism.
+description: Apply the same operation to each existing item, file or prior result. Use reduce for a single digest and parallel for isolated development in separate worktrees.
 allowed-tools: Bash, Read, Write, Edit, Glob, Grep, Agent
 argument-hint: (--items <json> | --checkbox <md> | --folder <dir> | --source <spec>) (--prompt "<operation>" | --prompt-file <path>) [--kind code-review|transformation|extraction|validation|audit] [--execution main-thread|subagent] [--model haiku|sonnet|opus] [--subagent-type <name>] [--serial] [--carry] [--shard k/N] [--stop-file <path>] [--concurrency N] [--cache] [--no-auto-continue]
 ---
 
 # /agentflow:foreach
 
-> **Make it visible:** the moment you start, say so in one line (skill + run-id) so it's clear an Agent Flow
-> run is happening; `/agentflow:board` then lists every run on disk — the audit trail.
+> Follow [host instructions](../HOSTS.md) once per session.
 
-> **Portable bundle**. To use this skill in another project, copy:
-> - `${CLAUDE_PLUGIN_ROOT}/skills/foreach/` (this folder: SKILL.md + defaults.md + task-kinds.md)
-> - `${CLAUDE_PLUGIN_ROOT}/dist/` (`common.js`, `state/foreach.js`) — shared framework across primitives
-> - `${CLAUDE_PLUGIN_ROOT}/dist/hook/continue.js` — generalized Stop hook
-> - the Stop hook is wired automatically by the plugin (hooks/hooks.json)
->
 > All paths in this file are **relative to the workspace root** (the dir where Claude Code runs). No absolute references.
 
 You are the **orchestrator** of a `/agentflow:foreach` run. Your only job:
@@ -142,15 +120,12 @@ Confirm to the user in a single line: `run-id`, `kind`, `effective model`, `conc
    `--items`.) A `groups.json` from /agentflow:group is items.json-compatible: pass it as `--items`, and
    each item is a whole group (`data: {group_id, items, size}`).
 
-2. **Count gate** (skip if the user invoked `/agentflow:foreach` explicitly). Read the source to get the
-   item count, then:
-   - **≤ 2** → do the work inline this turn; no state, no subagents.
-   - **~3–10** → `AskUserQuestion`: *"N items — run the durable/parallel mechanism (resumable across
-     turns), or handle them inline now?"* Proceed per the answer.
-   - **> 10** (or fewer but heavy/independent) → proceed.
-
-   This is what lets the skill trigger on a casual "do X for each of these" without forcing the full
-   mechanism onto a handful of items.
+2. **Choose execution** before starting a fresh task. Honor an explicit foreach request,
+   parent stage, checklist, checkpoint or requested execution mode regardless of count.
+   Handle short, cheap lists inline when no saved progress is needed. Prefer a run for
+   long lists, heavy work or requested recovery. Do not ask the user to choose machinery
+   based on item count alone. Use main-thread execution if delegation is unavailable.
+   For an existing run, verify the scope and continue from its saved state without init.
 
 3. **Init** (when proceeding):
    ```bash
@@ -191,6 +166,11 @@ one item at a time in list order using `claim-serial` (see Step 4b). `serial` al
 work with either execution mode (a single subagent per item, or inline).
 
 ## Step 4 — Dispatch loop
+
+If the stored task prompt selects `agentflow:parallel`, follow the [parallel skill](../parallel/SKILL.md)
+for this wave. It keeps one existing claim per worktree and one coordinator in the original checkout.
+On any resume, reconcile outstanding items with `list <run-id> --status in_progress` before claiming
+more. Check the original worker and saved outputs before deciding whether work needs a retry.
 
 For each iteration (safety cap: max 100):
 
@@ -256,6 +236,10 @@ For each iteration (safety cap: max 100):
 If either flag is set, **replace Step 4's wave/fan-out** with this one-at-a-time loop (no parallel
 Agents). Each iteration handles a single item, in list order, and is resumable across turns:
 
+For a run whose stored task prompt selects `agentflow:backlog`, follow
+[the backlog execution loop](../backlog/SKILL.md#3-execute-or-resume-a-bounded-batch)
+including pause checks and source verification before resuming the current group.
+
 1. **Claim the next item**:
    ```bash
    node "${CLAUDE_PLUGIN_ROOT}/dist/state/foreach.js" claim-serial <run-id>
@@ -304,19 +288,13 @@ Print: totals per status, and — if any `failed` — a compact list with error 
 
 ## Cross-turn auto-continue
 
-A **Stop hook** (`${CLAUDE_PLUGIN_ROOT}/dist/hook/continue.js`) exists that:
-- at the end of each turn, scans `.agentflow/foreach/`,
-- if it finds a run with `auto_continue=true` and residual work,
-- forces Claude to continue in the next turn with the instruction "resume /agentflow:foreach <run-id>".
+An enabled Stop hook can request another turn for eligible work in the owning session.
+Check pause status, caps and the stored task prompt. Never reinitialize to resume.
 
-Cap: `max_auto_continues` per run (default 20). Beyond that, the hook stops.
-
-**When this hook re-activates you** (you'll see a system message with the run-id):
-- DO NOT re-init. Go directly to **Step 4 (dispatch loop)** for the given run-id.
-- If you see items `in_progress` inherited from a prior turn that died midway:
-  ```bash
-  node "${CLAUDE_PLUGIN_ROOT}/dist/state/foreach.js" reset <run-id> --in-progress-to-pending
-  ```
+- **Serial** — use Step 4b and `claim-serial` to recover the current item. Check for partial work first.
+- **Other runs** — use `list <run-id> --status in_progress` and inspect workers, worktrees and
+  results. Reconcile completed work before claiming more. A bulk reset affects every unfinished
+  claim. Only consider it if all workers have stopped and every outstanding item is safe to retry.
 
 ## Important rules
 

@@ -1,16 +1,13 @@
 ---
 name: create-workflow
-description: |
-  Author a reusable workflow-file by composing the Agent Flow primitives (enumerate, foreach, group, reduce, iterate) and bash/json stages into a declarative JSON `WorkflowSpec`, then validate it — ready to run with `/agentflow:run-workflow`. The builder counterpart to `/agentflow:run-workflow`.
-
-  USE when the user wants to design / create / scaffold a multi-step workflow ("build a workflow that…", "create a pipeline for…", "compose a flow that does X then Y"), especially one to save and reuse.
-
-  DO NOT use for a one-off single step — call the primitive directly. `create-workflow` is for durable, reusable multi-stage flows.
+description: Author a reusable, parameterized Agent Flow workflow folder for repeated or shared work. Use run-workflow to execute an existing definition.
 allowed-tools: Bash, Read, Write
 argument-hint: '"<describe the workflow>" [--name NAME]'
 ---
 
 # /agentflow:create-workflow — author a workflow-file
+
+> Follow [host instructions](../HOSTS.md) once per session.
 
 > **Make it visible:** tell the user in one line when you start authoring (and the target file path),
 > so it's clear this skill is running.
@@ -137,10 +134,8 @@ use `/agentflow:until` (the loop engine), not a backward `goto`.
 
 1. Clarify the goal and the steps (ask if ambiguous — what's the input, what's processed per item,
    what's the final artifact).
-2. **Confirm the name** — the folder name matters (it's how the workflow is run and reused). Propose a
-   default derived from the goal (or `--name` if given) and offer a custom one via `AskUserQuestion`:
-   *"Save this workflow as `<deduced>`? (or pick a name)"* — options: the deduced name (recommended),
-   "let me type one". Slugify the final choice to `<name>` (lowercase, kebab-case).
+2. Use the requested name or derive a short kebab-case name from the goal. State the target
+   path. Check for collisions and ask before overwriting an existing workflow.
 3. Draft the stages: typically *produce a list* (bash discover or `enumerate`) → *process it*
    (`foreach` / `group`) → *synthesize* (`reduce`), bridged by `json` stages and wired with `{{…}}`.
    If a `bash` stage needs a helper script, plan to `Write` it into `workflows/<name>/` and call it via
@@ -149,12 +144,12 @@ use `/agentflow:until` (the loop engine), not a backward `goto`.
    same `workflows/<name>/` folder. Use only `{{workflow.dir}}`-relative references to those scripts.
 5. Validate + preview (no execution):
    ```bash
-   node "${CLAUDE_PLUGIN_ROOT}/dist/state/pipe.js" init <name>-check --workflow workflows/<name>/WORKFLOW.md --force
-   node "${CLAUDE_PLUGIN_ROOT}/dist/state/pipe.js" plan <name>-check
+   node "${CLAUDE_PLUGIN_ROOT}/dist/state/pipe.js" plan <name>-check --workflow workflows/<name>/WORKFLOW.md [--param key=value ...]
    ```
    The `plan` output shows the parsed stages with `{{workflow.dir}}` resolved to the folder's absolute
    path — confirm the stage types, init_args, and script references look right.
-6. Surface the plan, then tell the user to run it: `/agentflow:run-workflow workflows/<name>/WORKFLOW.md`.
+6. Show the plan and saved path. If execution was requested, continue with `run-workflow`
+   under the original limits. Otherwise stop here.
 
 See `workflows/audit/WORKFLOW.md` for a complete worked example (discover via `{{workflow.dir}}/discover.mjs`
 → foreach review → group → reduce digest).

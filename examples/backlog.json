@@ -1,0 +1,22 @@
+[
+  {
+    "id": "P-10", "title": "Handle empty input", "status": "done"
+  },
+  {
+    "id": "P-11", "title": "Correct line numbers after CRLF", "labels": ["bug"],
+    "component": "parser", "files": ["src/lines.ts"], "cause": "double-counted CRLF",
+    "acceptance": ["Line numbers match for LF and CRLF inputs."], "depends": ["P-10"]
+  },
+  {
+    "id": "P-12", "title": "Correct diagnostics on Windows",
+    "component": "parser", "files": ["src/lines.ts"], "cause": "double-counted CRLF",
+    "acceptance": ["The diagnostic points to the exact source line."]
+  },
+  {
+    "id": "P-13", "title": "Document the parser API", "component": "docs",
+    "acceptance": ["The example parses successfully."]
+  },
+  {
+    "id": "P-14", "title": "Update diagnostic fixtures", "depends": ["P-11", "P-12"]
+  }
+]

@@ -1,20 +1,15 @@
 ---
 name: history
 user-invocable: false
-description: |
-  Chronological history of Agent Flow runs in this workspace — every run across all primitives, most recent
-  first, with status, agent count, and cost. The "what have I run, and when" log. Read-only, never
-  mutates state.
-
-  USE when the user asks "what did I run", "show history", "recent runs", "what flows have run",
-  "did the X run earlier", "list past runs". For a live dashboard of what's *active* use `/agentflow:board`;
-  for one run's details use `/agentflow:inspect show <id>`.
+description: Show a chronological history of Agent Flow runs, including completed and failed work. Use board for current activity.
 allowed-tools: Bash, Read
 argument-hint: '[--limit N] [--cmd enumerate|foreach|group|iterate|reduce|pipe] [--json]'
 disable-model-invocation: false
 ---
 
 # /agentflow:history
+
+> Follow [host instructions](../HOSTS.md) once per session.
 
 > **Make it visible:** this is read-only; just run it and surface the table.
 

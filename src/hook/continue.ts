@@ -1,5 +1,5 @@
 /**
- * Generalized Stop hook: forces Claude to continue active runs of any primitive.
+ * Stop hook for Claude Code and Codex. Only the owning session advances a job.
  *
  * Driven by the `PRIMITIVES` registry in common.ts. Every primitive self-registers at import
  * time. This hook scans the runtime dir of each registered primitive, finds runs with
@@ -24,6 +24,7 @@
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { readHookInput } from "./input.js";
 
 import {
   PRIMITIVES,
@@ -31,6 +32,7 @@ import {
   type ResidualWork,
   type StateDict,
   childToParent,
+  hostSession,
   isGloballyPaused,
   isPaused,
   rootJobKey,
@@ -64,7 +66,7 @@ interface Candidate {
   reg: number;
 }
 
-function findActiveRun(): [string, string, string] | null {
+function findActiveRun(session: string | undefined): [string, string, string] | null {
   // Global pause: the engine "stop button" — freeze ALL auto-continuation, state preserved.
   if (isGloballyPaused()) return null;
 
@@ -109,15 +111,15 @@ function findActiveRun(): [string, string, string] | null {
       // Paused itself (manual flag, stop-file, or budget cap) → do not auto-resume.
       if (isPaused(state)[0]) continue;
 
-      const residual: ResidualWork | null = spec.hasResidualWork(state);
-      if (residual === null) continue;
-
       // Resolve the top-level job. Pausing a job pauses its whole subtree: skip a child whose
       // root job is paused. Scheduling keys (priority, created_at) come from the job, not the
       // sub-run, so a pipeline advances as one unit in FIFO order.
       const root = rootState(rootJobKey(cmd, name, childMap));
       if (root && isPaused(root)[0]) continue;
       const keyed = root ?? state;
+      if (keyed["owner_session"] && keyed["owner_session"] !== session) continue;
+      const residual: ResidualWork | null = spec.hasResidualWork(state);
+      if (residual === null) continue;
       const priority = Number(keyed["priority"] ?? keyed["config"]?.priority ?? 0) || 0;
       const createdAt = String(keyed["created_at"] ?? state["created_at"] ?? "");
 
@@ -143,36 +145,11 @@ function findActiveRun(): [string, string, string] | null {
   return [win.cmd, win.name, win.spec.resumeMsg(win.name, win.residual)];
 }
 
-/** Drain stdin (the hook payload) so the caller's write side never blocks. */
-function drainStdin(): Promise<void> {
-  return new Promise((resolve) => {
-    let done = false;
-    const fin = (): void => {
-      if (!done) {
-        done = true;
-        resolve();
-      }
-    };
-    try {
-      process.stdin.resume();
-      process.stdin.on("data", () => {});
-      process.stdin.on("end", fin);
-      process.stdin.on("error", fin);
-    } catch {
-      fin();
-    }
-    setTimeout(fin, 200); // safety: never hang the turn waiting on stdin
-  });
-}
-
 async function main(): Promise<void> {
-  await drainStdin();
-  // A `step --runtime claude-cli/codex-cli` child is itself a Claude Code session, and the plugin is
-  // installed globally — so without this guard the child's Stop hook finds the PARENT's in-flight run
-  // and starts driving it, burning the parent's auto-continues and returning meta-commentary instead
-  // of the prompt's answer. The engine marks its children with AGENTFLOW_CHILD; they never self-drive.
-  if (process.env["AGENTFLOW_CHILD"]) process.exit(0);
-  const active = findActiveRun();
+  const input = await readHookInput();
+  if (!input || (input.hook_event_name && input.hook_event_name !== "Stop")) process.exit(0);
+  const session = typeof input.session_id === "string" ? input.session_id : hostSession();
+  const active = findActiveRun(session);
   if (active === null) {
     process.exit(0);
   }

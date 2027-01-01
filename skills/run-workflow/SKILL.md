@@ -1,17 +1,13 @@
 ---
 name: run-workflow
-description: |
-  Run a declarative workflow-file end to end: init a `/agentflow:pipe` from a JSON `WorkflowSpec`, then drive it to completion — auto-running every bash/json/deterministic stage and dispatching agents only where genuinely needed. Use `--dry-run` to preview the resolved plan without executing anything. The one-command way to execute a reusable, versioned workflow.
-
-  USE when the user points at a workflow file ("run this workflow", "run workflows/audit/WORKFLOW.md", "run my pipeline") or wants to run a saved `WorkflowSpec`. Workflows are normally self-contained folders (`workflows/<name>/WORKFLOW.md` + sibling scripts), but a bare `.json` path also works.
+description: Execute or preview an existing Agent Flow workflow by name, WORKFLOW.md or JSON path. Preview with --dry-run. Use create-workflow to author a new definition.
 allowed-tools: Bash, Read, Write, Agent
 argument-hint: <WORKFLOW.md | workflow.json> [--param name=value ...] [--run-id NAME] [--dry-run]
 ---
 
 # /agentflow:run-workflow — execute a workflow-file
 
-> **Make it visible:** the moment you start, say so in one line (skill + run-id) so it's clear an Agent Flow
-> run is happening; `/agentflow:board` then lists every run on disk — the audit trail.
+> Follow [host instructions](../HOSTS.md) once per session.
 
 A thin wrapper over `/agentflow:pipe`: it inits from a workflow-file and drives. The workflow-file is
 typically `workflows/<name>/WORKFLOW.md` — a self-contained folder whose `bash` stages call sibling
@@ -23,7 +19,21 @@ a workspace `./workflows/<name>/WORKFLOW.md` wins; otherwise the **shipped** one
 `${CLAUDE_PLUGIN_ROOT}/workflows/<name>/WORKFLOW.md`. `/agentflow:workflows` lists both (local + shipped)
 with origin, stage count, and params — use it to discover the name.
 
-## 1. Init the pipe from the workflow
+## Preview only (`--dry-run`)
+
+For a preview, run only this command and stop. Never call `init`, `drive` or `tick` for a preview.
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/dist/state/pipe.js" plan <run-id> --workflow <workflow.md> [--param name=value ...]
+```
+
+Show the stage order, commands, init_args and guards. Forward references remain literal until execution.
+This validates the workflow in memory, leaving no run for the Stop hook to resume.
+
+## 1. Init the pipe for execution
+
+For a resume, inspect the saved workflow, parameters and current stage. If they match,
+skip init and continue at Step 2. Resolve mismatches before proceeding. Never force a resume.
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/dist/state/pipe.js" init <run-id> --workflow <workflow.md> \
@@ -35,16 +45,7 @@ If the workflow declares `params`, pass each with `--param name=value` (a **requ
 value aborts init; declared defaults apply otherwise). Map the user's natural-language inputs to the
 right params — e.g. *"audit src for bugs"* → `--param target=src`.
 
-## 2a. `--dry-run` — preview only
-
-```bash
-node "${CLAUDE_PLUGIN_ROOT}/dist/state/pipe.js" plan <run-id>
-```
-
-Surface the resolved plan (stage order, commands, init_args, `when` guards) and **stop** — nothing
-executes. Later stages' forward references remain as literal `{{...}}` until they resolve at run time.
-
-## 2b. Drive to completion
+## 2. Drive to completion
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/dist/state/pipe.js" drive <run-id>
@@ -52,7 +53,7 @@ node "${CLAUDE_PLUGIN_ROOT}/dist/state/pipe.js" drive <run-id>
 
 Loop on the JSON result:
 - `action: "needs_agent"` → init the child, `start-primitive-child`, run the dispatch per the child's
-  SKILL.md (`/agentflow:foreach`, `/agentflow:reduce`, `/agentflow:enumerate`, or `/agentflow:group --method llm-classify`),
+  SKILL.md (`/agentflow:foreach`, `/agentflow:reduce`, `/agentflow:enumerate`, `/agentflow:step`, or `/agentflow:group --method llm-classify`),
   then call `drive` again.
 - `action: "needs_approval"` → a human-approval gate. **Stop and ask the user** with `AskUserQuestion`
   (use the returned `prompt`). If approved: `node "${CLAUDE_PLUGIN_ROOT}/dist/state/pipe.js" approve <run-id>`
@@ -84,7 +85,7 @@ my-run  ▸ 20%  (2/10 stages)
 This makes both the **phase** ("which of N stages") and the **within-phase countdown** ("X/Y items")
 visible together — not just one or the other. `progress --json` is available for tooling.
 
-The Stop hook resumes an in-flight run across turns automatically — lead each resumed turn with the
+When enabled and trusted, the Stop hook resumes an in-flight run across turns — lead each resumed turn with the
 progress block above.
 
 **On long, many-turn runs, surface the dashboard periodically** (not only at the end):

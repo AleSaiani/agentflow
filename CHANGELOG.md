@@ -7,6 +7,93 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0-beta.21] - 2027-01-01
+
+### Changed
+- Shortened discovery descriptions for all 28 skills. Clarified when to use a checklist,
+  a tracker batch, isolated worktrees, a single development recipe or a saved workflow.
+- Shared host guidance covers concise progress reports, explicit stop points and resuming
+  the intended job without lifting a global pause. Small lists need no extra setup question.
+
+### Fixed
+- Workflow authoring previews use the in-memory plan command, preserving existing checkpoints.
+- Audit instructions check for an existing child before initialization.
+
+## [1.0.0-beta.20] - 2027-01-01
+
+### Changed
+- Updated the README and guides for both hosts, including workload selection, issue grouping,
+  isolated development, handoffs, transcript retention and session transfer.
+- Added checks for skill coverage, release versions and local documentation links.
+
+### Fixed
+- The human-readable board and recovery instructions now prompt operators to inspect active
+  claims before retrying work. A live worker can still own an in-progress item.
+
+## [1.0.0-beta.19] - 2027-01-01
+
+### Added
+
+- `develop` guides bugfixes, features, refactoring and read-only reviews on Claude Code and Codex.
+  Preview checks with `--dry-run` or reuse the recipes inside backlog groups and parallel tasks.
+
+## [1.0.0-beta.18] - 2027-01-01
+
+### Added
+- The Markdown-only `parallel` skill checks work boundaries and uses authorized native agents
+  and Git worktrees. It respects preferred paths and branch conventions, preserves backlog
+  groups, and guides joint verification before integration.
+
+### Fixed
+- Parallel `foreach` continuation now asks the coordinator to inspect current claims, workers,
+  worktrees and results before starting more work. This helps avoid repeating unfinished edits.
+
+## [1.0.0-beta.17] - 2027-01-01
+
+### Added
+- `backlog` plans from Markdown, JSON and GitHub or Jira snapshots collected by host tools.
+  It accounts for every issue, checks ownership and prerequisites, and applies task limits
+  before proposing PR groups with separate acceptance criteria. Preview creates no run.
+- Approved batches use serial `foreach` checkpoints. A resumed serial job now points back to
+  `claim-serial` so the current group survives a turn boundary without resetting attempts.
+
+## [1.0.0-beta.16] - 2027-01-01
+
+### Added
+- The `memory` skill records local project or run notes, filters them by topic and kind,
+  and renders a Markdown handoff from the existing checkpoint. Notes can reference files.
+  Recall flags changed or missing evidence and leaves the associated text out of current context.
+- `runs resume <id> --here` transfers a root job and its children to the current host session.
+  Plain `resume` keeps the original owner. Neither resets continuation counts or budget caps.
+- New runs have an instance ID so reusing a run name cannot pull notes from a previous execution.
+
+## [1.0.0-beta.15] - 2027-01-01
+
+### Added
+- Codex quickstart, common host instructions for the skills and a read-only `doctor` skill.
+  Check local dependencies and optional CLI logins separately from hook activation.
+- Runs started with a Claude Code session ID or Codex thread ID remember the owning session.
+  The Stop hook follows the root job's owner across pipeline children and ignores nested agents.
+  Existing runs without ownership metadata retain workspace-wide continuation.
+- Codex rollout messages now appear in Markdown chat snapshots alongside support for Claude
+  transcripts. Engine-spawned child sessions skip both continuation and chat snapshots.
+- Background waits use native host capabilities and per-job pause/resume to preserve turn budgets.
+
+## [1.0.0-beta.14] - 2027-01-01
+
+### Fixed
+- Workflow previews now build the plan in memory. Previewing a workflow leaves no pending run
+  for the Stop hook and preserves any existing run with the same ID.
+- CLI steps fail on unreadable input, missing provider results and timeouts. The default limit is
+  30 minutes per process, configurable with `STEP_TIMEOUT_MS`. Check the JSON status for failures.
+- `gdpr-domain` honors `dual=claude-cli`, rejects unknown modes and checks Codex login in auto mode.
+- Workspace discovery ignores the user's global `.claude` directory as a project marker.
+
+### Changed
+- Queue transitions use short per-item guards. After `reclaim`, pass the new `item.claim_token`
+  as `--claim-token` to `complete` or `fail` so a stale worker cannot finish reassigned work.
+  Ordinary claims keep their existing command syntax.
+
 ## [1.0.0-beta.13] - 2026-07-24
 
 ### Added

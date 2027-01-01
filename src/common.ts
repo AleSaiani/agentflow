@@ -28,6 +28,7 @@ import {
   appendFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { homedir } from "node:os";
 import { createHash, randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
@@ -195,8 +196,12 @@ function isDir(p: string): boolean {
 /** Walk up from cwd looking for `.claude/` or `.git/`. Fallback: cwd. */
 export function findWorkspaceRoot(): string {
   let cur = resolve(process.cwd());
+  const home = resolve(homedir());
   for (;;) {
-    if (isDir(join(cur, ".claude")) || existsSync(join(cur, ".git"))) return cur;
+    if (existsSync(join(cur, ".git"))) return cur;
+    // The user's global Claude settings are not a project marker.
+    if (cur === home) return resolve(process.cwd());
+    if (isDir(join(cur, ".claude"))) return cur;
     const parent = dirname(cur);
     if (parent === cur) return resolve(process.cwd());
     cur = parent;
@@ -235,7 +240,7 @@ export function loadState(path: string): StateDict {
 export function saveAtomic(path: string, data: unknown): void {
   const dir = dirname(path);
   mkdirSync(dir, { recursive: true });
-  const tmp = join(dir, `.state-${randomBytes(6).toString("hex")}.json`);
+  const tmp = join(dir, `.state-${randomBytes(6).toString("hex")}.tmp`);
   try {
     writeFileSync(tmp, JSON.stringify(data, null, 2), "utf8");
     renameSync(tmp, path);
@@ -355,6 +360,11 @@ export const ALL_STATUSES: readonly Status[] = [
   STATUS_ABORTED,
 ];
 
+export function hostSession(): string | undefined {
+  return process.env["CLAUDE_CODE_SESSION_ID"] || process.env["CODEX_THREAD_ID"] ||
+    process.env["CODEX_SESSION_ID"] || undefined;
+}
+
 /**
  * Construct the common base fields every primitive's state must have. Primitives extend
  * this with their own fields via `extra` or by mutating the returned dict. Reserved base
@@ -370,6 +380,8 @@ export function makeBaseState(
   const state: StateDict = {
     run_id: runId,
     cmd,
+    owner_session: hostSession(),
+    instance_id: randomBytes(12).toString("hex"), // distinguish notes after init --force reuses a run ID
     created_at: ts,
     updated_at: ts,
     config: { ...config },

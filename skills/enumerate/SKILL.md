@@ -1,24 +1,14 @@
 ---
 name: enumerate
 user-invocable: false
-description: |
-  Generate a list of items from a higher-level spec — the **unfold** (1→N) primitive. Turn an outline into chapters, a feature into tasks, a goal into a checklist. Output is an items.json array that `/agentflow:foreach` (map) or `/agentflow:group` (partition) consume. The complement of `/agentflow:reduce` (N→1).
-
-  USE when the user wants to break something down into a list to act on next — "break this outline into
-  chapters", "list the tasks for this feature", "what are the steps, then do each", "turn this into a
-  checklist". Producing the list itself takes judgment.
-
-  DON'T use when the list already exists (a file, a glob, a markdown checklist) — point /agentflow:foreach at
-  it directly; or when you need a single synthesized output (→ /agentflow:reduce).
-  Explicit: `/agentflow:enumerate --prompt "<what to produce>" [--input <source>]`.
+description: Generate a structured item list from a specification, outline or goal. Use foreach when the list already exists.
 allowed-tools: Bash, Read, Write, Agent
 argument-hint: --prompt "<instructions>" [--input <path>] [--model haiku|sonnet|opus] [--execution main-thread|subagent]
 ---
 
 # /agentflow:enumerate — unfold (1 → N)
 
-> **Make it visible:** the moment you start, say so in one line (skill + run-id) so it's clear an Agent Flow
-> run is happening; `/agentflow:board` then lists every run on disk — the audit trail.
+> Follow [host instructions](../HOSTS.md) once per session.
 
 Produce a JSON array of items from a spec. You are the single writer of run state; the generator
 agent only writes the items file.

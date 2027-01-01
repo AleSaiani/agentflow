@@ -5,39 +5,38 @@ it run before you read about it.
 
 ## Runs are state on disk
 
-Every invocation of a primitive creates a **run**: a `state.json` under `.agentflow/<cmd>/<run-id>/` at the
-workspace root (`.agentflow/enumerate/`, `.agentflow/group/`, `.agentflow/iterate/`, `.agentflow/pipe/`, `.agentflow/reduce/`). The state is the single
-source of truth — it holds the items, their statuses, results, config, and a budget log.
+The host can guide a code change inline with [develop](reference.md#development-recipes).
+A preview or inline review needs no durable run. For a batch, [backlog](reference.md#backlog)
+can pass approved groups to `foreach`. [Parallel](production.md#parallel-development) checks
+whether groups can safely use separate worktrees. It leaves creation and execution to Git and
+the host.
 
-**The orchestrator (Claude) is the only writer.** Subagents process work and write *result files*;
-the orchestrator commits them into state via the CLI. No locks needed. Writes are atomic (temp file +
-rename), so an interrupted write never corrupts a run.
+A stateful run keeps a checkpoint under `.agentflow/<cmd>/<run-id>/state.json` in the workspace.
+One coordinator should drive each run. Workers return results to that coordinator. A shared
+[queue](reference.md#queue--shared-work-queue-many-workers) uses separate item files with
+guarded claims. A checkpoint cannot roll back a file edit or a tracker update. Inspect the
+actual work before resuming.
 
-Because everything is on disk, **a run survives context compaction**: resuming needs only the file,
-not the conversation history.
+[Memory](reference.md#memory) stores selected decisions and evidence separately from run state.
+Linked files that changed or disappeared need a fresh check. Project notes survive run cleanup.
+Run notes belong to one execution, even if a later execution reuses the same ID.
 
 ## The Stop hook is the continuity engine
 
-When Claude finishes a turn, a `Stop` hook scans every run. If a run has `auto_continue` and
-**residual work** (items pending/in-progress, a pipe stage to advance, an iteration to run) and is
-under its `max_auto_continues` cap, the hook **blocks the turn** and returns a message telling Claude
-exactly how to resume. The cap is pre-incremented atomically, so the loop always makes progress
-toward termination even if a turn does nothing.
+At turn end, an enabled Stop hook can ask Claude Code or Codex for another turn. It checks
+the root job's session, pause state, remaining work and continuation budget. Nested agents
+cannot spend the parent session's continuation. Jobs created without a session ID retain
+workspace-wide eligibility. No work runs while the host is closed.
 
-This is what carries a loop across turns — and across compaction — without any daemon or external
-trigger. Add a new primitive that registers into the shared registry and the hook picks it up with no
-changes.
+A new session can inspect a job without becoming its owner. See [session transfer](reference.md#session-ownership-and-waits)
+for `resume --here` and [recovery](production.md#recover-an-interrupted-batch) before retrying.
 
-A second pair of hooks **preserves the conversation itself**: on `PreCompact` (and `SessionEnd`),
-Agent Flow copies the session transcript to `.agentflow/chat/<session>.jsonl` and renders a readable
-`<session>.md` — so the full chat survives compaction on disk, independent of what's in context. It's
-automatic and best-effort (never blocks or fails the turn).
-
-Two guards keep it from littering your disk. It only writes **where `.agentflow/` already exists** —
-the plugin is installed globally, so these hooks fire in *every* project, and a repo that never ran
-Agent Flow must not get a `.agentflow/` as a side effect. And it keeps only the **most recent 5
-sessions**, pruning older `<session>.jsonl`/`.md` pairs so `chat/` can't grow without bound
-(override with `$AGENTFLOW_CHAT_KEEP`).
+With transcript hooks enabled, `PreCompact` and `SessionEnd` can copy a raw transcript to
+`.agentflow/chat/<session>.jsonl` and render a best-effort Markdown view from Claude or Codex
+messages. Raw files may contain sensitive tool data. Keep `.agentflow/` private and excluded
+from version control. The hooks write only if that directory exists and retain five sessions
+by default (override with `AGENTFLOW_CHAT_KEEP`). Engine-spawned child sessions skip both
+continuation and snapshots.
 
 ## The determinism boundary
 
@@ -94,7 +93,7 @@ out to subagents.
 `drive` is the autonomous workhorse: it loops `tick` and executes every action that does **not** need
 an LLM — bash stages, json stages, and deterministic `group` stages — stopping only when the next
 action is a genuine agent dispatch (an `enumerate`/`reduce` loop, or `group --method llm-classify`).
-It returns exactly what Claude must do next, so a multi-stage pipeline collapses from dozens of tool
+It returns exactly what the host must do next, so a multi-stage pipeline collapses from dozens of tool
 calls to a handful.
 
 ## Budget & inspection

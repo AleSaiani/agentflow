@@ -1,21 +1,14 @@
 ---
 name: step
 user-invocable: false
-description: |
-  Run ONE prompt once and capture its structured output — the single LLM/work unit between
-  /agentflow:reduce (one agent over N inputs) and /agentflow:foreach (one agent per item). Pick where it
-  runs with `--runtime`: `main` (inline), `subagent` (one Agent), or sessionless CLIs `claude-cli`
-  (`claude -p`) / `codex-cli` (`codex exec`) that the engine executes itself. This is how a workflow step
-  can be an arbitrary skill, an MCP-using agent, `claude -p`, or a different model (e.g. cross-model).
-
-  USE for a single ad-hoc step: "run this one prompt", "ask codex to …", "have a second model review
-  this", "do this one thing and capture the result". For per-item work use /agentflow:foreach; to
-  synthesize many inputs use /agentflow:reduce.
+description: Run one tracked prompt and capture its output inline, via a native agent or through an explicitly selected external CLI.
 allowed-tools: Bash, Read, Write, Edit, Agent
 argument-hint: --prompt "<text>" [--prompt-file <path>] --runtime main|subagent|claude-cli|codex-cli [--model …] [--subagent-type <name>] [--input <file>]
 ---
 
 # /agentflow:step
+
+> Follow [host instructions](../HOSTS.md) once per session.
 
 > **Make it visible:** say in one line that you're running a step (id + runtime).
 
@@ -33,8 +26,9 @@ node "${CLAUDE_PLUGIN_ROOT}/dist/state/step.js" init <id> \
   ```bash
   node "${CLAUDE_PLUGIN_ROOT}/dist/state/step.js" run <id>
   ```
-  It spawns `claude -p <prompt> --output-format json` (or `codex exec <prompt> --json`), captures the
-  result, and marks the run done/failed. Binaries must be installed + logged in; override with
+  Read the JSON `status` even on exit code zero. On `failed`, report the error and stop.
+  The engine sends the prompt and input on stdin. The timeout defaults to 30 minutes (`STEP_TIMEOUT_MS`).
+  Binaries must be installed and logged in. Override with
   `$STEP_CLAUDE_BIN` / `$STEP_CODEX_BIN`. (Validate the exact flags against your installed CLIs.)
 - **`subagent`** — dispatch **one** `Agent` (`subagent_type` + `model` from config) with the step's
   prompt (and `--input` file if any); tell it to return the result. Then record it:

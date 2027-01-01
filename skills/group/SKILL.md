@@ -1,31 +1,14 @@
 ---
 name: group
 user-invocable: false
-description: |
-  Partition N items into K groups by key — the partition step. Output is items.json-compatible: feed
-  it straight to /agentflow:foreach to process per group. Methods: path-prefix / regex / jsonpath
-  (deterministic) or llm-classify (semantic, when no deterministic key works).
-
-  USE when the user wants to split a set by a key before acting on each part — "group these by
-  component/table/label/severity, then handle each group", "bucket the issues by …". Trigger on the
-  intent; for a small set, ask whether grouping is worth it or just process inline.
-
-  DON'T use to produce a single aggregate (→ /agentflow:reduce — collapse N to 1), or when you won't
-  actually process per group afterward. Explicit invocation (`/agentflow:group …`) skips the size check.
+description: Partition existing items by a key or classification for downstream processing. Use backlog to propose issue groups for a PR.
 allowed-tools: Bash, Read, Write, Edit, Glob, Grep, Agent
 argument-hint: --method path-prefix|regex|jsonpath|llm-classify --input-source <descriptor> [--method-config '{…}'] [--model haiku|sonnet|opus]
 ---
 
 # /agentflow:group
 
-> **Make it visible:** the moment you start, say so in one line (skill + run-id) so it's clear an Agent Flow
-> run is happening; `/agentflow:board` then lists every run on disk — the audit trail.
-
-> **Portable bundle**. To use this skill in another project, copy:
-> - `${CLAUDE_PLUGIN_ROOT}/skills/group/` (this folder: SKILL.md + defaults.md)
-> - `${CLAUDE_PLUGIN_ROOT}/dist/` (`common.js`, `state/group.js`) — shared framework
-> - `${CLAUDE_PLUGIN_ROOT}/dist/hook/continue.js` — generalized Stop hook
-> - the Stop hook is wired automatically by the plugin (hooks/hooks.json)
+> Follow [host instructions](../HOSTS.md) once per session.
 
 You are the **orchestrator** of a `/agentflow:group` run. Job:
 1. resolve the input items (from another run, a file, or inline),

@@ -1,28 +1,20 @@
 ---
 name: queue
 user-invocable: false
-description: |
-  A lock-free shared work queue that MANY workers (terminals/sessions) can drain at the same time
-  without double-processing. Each item is a file claimed by an atomic rename, so concurrent claims are
-  safe with no locks. Supports dynamic enqueue (`add`), a `--stop-file`/budget pause, and `reclaim` of a
-  dead worker's stale claims.
-
-  USE when work should be pulled by **multiple concurrent workers from one queue** ("process this queue
-  from 3 terminals", "a shared work queue", "let several agents drain these in parallel safely"), or
-  when items arrive over time. For a single orchestrator processing a fixed list, use /agentflow:foreach
-  (its `--shard k/N` splits a list across terminals by static partition — queue is the dynamic, pull
-  model instead).
+description: Coordinate multiple workers pulling items from one shared queue, including new arrivals and reclaimed claims. Use foreach for one coordinator over a fixed list.
 allowed-tools: Bash, Read, Write, Edit, Agent
 argument-hint: (--items <json> | --checkbox <md> | --folder <dir> | --source <spec>) --prompt "<operation>" [--stop-file <path>] [--max-usd N] [--max-retries N]
 ---
 
 # /agentflow:queue
 
+> Follow [host instructions](../HOSTS.md) once per session.
+
 > **Make it visible:** say in one line that you're draining a queue (id + how many pending).
 
 A queue lives at `.agentflow/queue/<id>/` as files moving through `pending/ → claimed/ → done|failed/`.
 A **claim is an atomic rename**, so any number of workers can pull from the same queue concurrently and
-never get the same item twice. You are **one worker**; the user may launch several (each its own
+only one worker wins each claim. You are **one worker**; the user may launch several (each its own
 terminal/session running this skill on the same `<id>`).
 
 ## 1. Create the queue (once)
@@ -41,20 +33,22 @@ If the queue already exists (another worker created it), **skip init** and go st
    ```bash
    node "${CLAUDE_PLUGIN_ROOT}/dist/state/queue.js" claim <id> [--worker <name>]
    ```
-   - `{item: null}` → the queue is empty (or `paused: true` via stop-file/budget) → **stop**, report.
-   - `{item: {...}, task_prompt}` → you claimed it; no other worker can.
+   - `{item: null}` → no item is available. Check `status` for paused, pending or claimed work and report it.
+   - `{item: {...}, task_prompt}` → keep the returned `item.claim_token` if present.
 2. **Process** the item (dispatch one `Agent`, or do it inline) using `task_prompt` + the item's `data`.
 3. **Commit**:
    ```bash
-   node "${CLAUDE_PLUGIN_ROOT}/dist/state/queue.js" complete <id> <item-id> [--result '<json>']
+   node "${CLAUDE_PLUGIN_ROOT}/dist/state/queue.js" complete <id> <item-id> [--claim-token <token>] [--result '<json>']
    # or, on failure:
-   node "${CLAUDE_PLUGIN_ROOT}/dist/state/queue.js" fail <id> <item-id> --error "…" [--retry]
+   node "${CLAUDE_PLUGIN_ROOT}/dist/state/queue.js" fail <id> <item-id> [--claim-token <token>] --error "…" [--retry]
    ```
+   After `reclaim`, every new claim for that item includes a fresh token. Pass it to both
+   `complete` and `fail`, including retries. Omit the option for an ordinary claim.
+   On a stale token error, stop processing that item. Never substitute another worker's token.
    Record agent token usage with `budget-add` so a `--max-usd` cap is real.
-4. Loop to step 1. When `claim` returns `{item:null}`, the queue is drained (the run is marked `done`
-   once `pending` and `claimed` both reach 0).
+4. Loop to step 1. Use `status` to confirm that both `pending` and `claimed` are zero.
 
-The Stop hook auto-resumes this loop across turns (per worker) until the queue is empty.
+Check hook trust and session ownership before relying on automatic continuation.
 
 ## Operating notes
 

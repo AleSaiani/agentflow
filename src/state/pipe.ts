@@ -252,7 +252,7 @@ function validatePrimitiveStage(stage: StateDict): [boolean, string | null] {
   return [true, null];
 }
 
-function cmdInit(args: string[]): void {
+function prepareRun(args: string[], preview = false): void {
   const { values, positionals } = parseArgs({
     args,
     allowPositionals: true,
@@ -379,6 +379,7 @@ function cmdInit(args: string[]): void {
     { stages, stage_index: 0, stop_reason: null, workflow_dir: workflowDir, params },
   );
 
+  if (preview) return printPlan(runId, state);
   const p = pathFor(runId);
   if (existsSync(p) && !values["force"]) die(`error: state already exists at ${p}; use --force to overwrite`);
   saveAtomic(p, state);
@@ -955,11 +956,15 @@ function cmdDrive(args: string[]): void {
 
 /** Dry-run: show the resolved execution plan without running or dispatching anything. */
 function cmdPlan(args: string[]): void {
+  if (args.length > 1) return prepareRun(args, true);
   const runId = requireRunId(args, "plan");
-  const state = load(runId);
+  printPlan(runId, load(runId));
+}
+
+function printPlan(runId: string, state: StateDict): void {
   const plan = (state["stages"] as StateDict[]).map((s) => {
     const entry: StateDict = { index: s["index"], name: s["name"], type: s["type"], status: s["status"] };
-    if (s["when"]) entry["when"] = (s["when"] as StateDict)["command"]; // evaluated at runtime
+    if (s["when"]) entry["when"] = resolveTemplate(s["when"]["command"], state);
     const outPath = s["spec"]["output_path"] || stageDefaultOutput(runId, s["index"]);
     if (s["type"] === "bash") {
       entry["command"] = resolveTemplate(s["spec"]["command"], state);
@@ -1176,7 +1181,7 @@ function main(argv: string[]): void {
   if (isHelp(sub)) return printUsage(CMD, ["init", "tick", "drive", "plan", "progress", "complete-bash-stage", "complete-json-stage", "start-primitive-child", "advance", "approve", "fail", "status", "runs", "increment-continues", "budget-add"]);
   switch (sub) {
     case "init":
-      return cmdInit(rest);
+      return prepareRun(rest);
     case "tick":
       return cmdTick(rest);
     case "drive":
