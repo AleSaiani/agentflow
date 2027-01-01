@@ -1,6 +1,6 @@
 {
   "name": "agentflow",
-  "version": "1.0.0-beta.21",
+  "version": "1.0.0-rc.1",
   "description": "Composable workflow skills for Claude Code and Codex with persistent runs, deterministic iteration and session-aware continuation.",
   "license": "Apache-2.0",
   "type": "module",

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0-rc.1] - 2027-01-01
+
+### Release candidate
+
+- Promote beta.21 without changing the engine, skills or hooks.
+- For a fresh session, follow the [Codex setup](docs/codex.md) or
+  [Claude Code setup](docs/getting-started.md). Use the [test guide](docs/beta-test.md)
+  to check skill selection, continuation and handoffs in a disposable workspace.
+
 ## [1.0.0-beta.21] - 2027-01-01
 
 ### Changed

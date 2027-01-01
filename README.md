@@ -5,7 +5,7 @@
 **Agent workflows that survive the session.** Durable and deterministic, described in plain English — run inside Claude Code or Codex, with zero runtime npm dependencies.
 
 [![CI](https://github.com/AleSaiani/agentflow/actions/workflows/ci.yml/badge.svg)](https://github.com/AleSaiani/agentflow/actions/workflows/ci.yml)
-[![version](https://img.shields.io/badge/version-1.0.0--beta.21-blue)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-1.0.0--rc.1-blue)](CHANGELOG.md)
 [![license](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 [![Claude Code](https://img.shields.io/badge/Claude%20Code-plugin-8A2BE2)](https://code.claude.com/docs/en/plugins)
 [![Codex](https://img.shields.io/badge/Codex-plugin-245a51)](docs/codex.md)
@@ -254,7 +254,7 @@ npm run build && npm test`) and the PR workflow. Security reports go through the
 
 ## Status
 
-`1.0.0-beta.21` · [Release notes](CHANGELOG.md). Run `npm test` (176 tests) from a development checkout
+`1.0.0-rc.1` · [Release notes](CHANGELOG.md). Run `npm test` (176 tests) from a development checkout
 for engine, simulated hook and documentation checks. Before adopting the plugin, verify
 [continuation in a disposable session](docs/beta-test.md) on your host.
 
